@@ -520,5 +520,11 @@
     "slug": "metric-arpu-outlier-denominator",
     "title": "人均 GMV 涨了、总 GMV 没涨，算变好吗？人均指标怎么定义、异常用户怎么处理？",
     "category": "指标体系"
+  },
+  {
+    "date": "2026-11-29",
+    "slug": "dq-distribution-drift",
+    "title": "字段分布突然变了，你怎么判断是业务变化还是数据质量事故？",
+    "category": "数据质量"
   }
 ]
