@@ -526,5 +526,11 @@
     "slug": "dq-distribution-drift",
     "title": "字段分布突然变了，你怎么判断是业务变化还是数据质量事故？",
     "category": "数据质量"
+  },
+  {
+    "date": "2026-11-30",
+    "slug": "spark-udf-vs-builtin-pandas-udf",
+    "title": "Spark 里为什么尽量不用 Python UDF？必须用时普通 UDF、Pandas UDF 和内置函数怎么选？",
+    "category": "大数据计算"
   }
 ]

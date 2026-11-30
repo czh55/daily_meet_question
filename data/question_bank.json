@@ -4223,5 +4223,62 @@
       "静默口径漂"
     ],
     "anchor": "Schema 没变不等于数没漂：先看空值、占比和分位数，切片拆清业务还是管道；核心字段漂移要阻断，不准把分布修平。"
+  },
+  {
+    "id": 89,
+    "slug": "spark-udf-vs-builtin-pandas-udf",
+    "title": "Spark 里为什么尽量不用 Python UDF？必须用时普通 UDF、Pandas UDF 和内置函数怎么选？",
+    "category": "大数据计算",
+    "difficulty": "中等",
+    "topics": [
+      "Spark",
+      "UDF",
+      "Pandas UDF",
+      "Catalyst",
+      "Arrow",
+      "谓词下推"
+    ],
+    "ready": true,
+    "intent": "考察候选人会不会把 UDF 当成「把 Python 函数丢进 Spark 就分布式了」。要能说清内置表达式走 Catalyst/Tungsten，Python UDF 是优化器看不见的黑盒；必须用时能在逐行 UDF、Pandas/Arrow 向量化、mapPartitions 之间选型。只会写 @udf，说不清谓词下推被打掉、Python worker 序列化代价，这题就浅了。",
+    "framework": [
+      "先定性：UDF 把表达式变成黑盒，不是让 Python 自动变快、也不是新的执行引擎。",
+      "三档代价：SQL/内置函数（codegen + 下推）→ Pandas/Arrow 向量化 UDF → 逐行 Python UDF。",
+      "边界：没有等价内置、复杂跨行/第三方库才写 UDF；能用 expr、when、内置高阶函数就别包一层。",
+      "落地：声明返回类型、别闭包大对象、别在 UDF 里查库；用 explain / UI 证明没掉进 Python runner。",
+      "收口：UDF 是性能债。写了就要验收 CPU、序列化和能否下推，而不是作业绿了就算完。"
+    ],
+    "answer": "一句话：Spark SQL 的内置函数是给优化器看的表达式；Python UDF 是「到 Python 进程里逐行（或按批）算完再搬回来」。能用 SQL / 内置就别写 UDF；必须写，先问能不能向量化，再问能不能先过滤再进 UDF。\n\n**先把会错的直觉说死。** `@udf` 不会让函数「自动分布式加速」。Task 还是按分区跑，只是每条记录要：JVM 序列化 → socket 丢给 Python worker → 你的函数 → 再序列化回来。Catalyst 看不见函数体，不能下推、不能 codegen、不能把 `col + 1` 收成向量指令。AQE 也看不见 UDF 里的倾斜和过滤，这和 #75 说的「UDF 黑盒」是同一件事。\n\n**三档，按「优化器还能不能看见」说。**\n\n1. **内置函数 / SQL 表达式 / DataFrame API。** `when`、`coalesce`、`from_unixtime`、`regexp_extract`、高阶函数 `transform`/`filter`、内置 `hash`/`xxhash64`。走 Whole-stage codegen 和 Tungsten 二进制，谓词能下推到 Parquet，列裁剪还在。这是默认档。\n\n2. **Pandas UDF（Spark 3 起常叫 Vectorized UDF / Arrow）。** 按 Arrow 批次在 Python 里吃 `pandas.Series` / `Iterator[pd.Series]`，一次一批而不是一行一次 pickle。适合：必须用 Python 生态（jieba、sklearn 推理小模型、复杂字符串），但逻辑是**按列向量化**的。类型必须用 `pandas_udf` 的 `DoubleType()` 等声明清楚。\n\n3. **逐行 Python UDF（`@udf` / `UserDefinedFunction`）。** 一行一调，序列化最贵，几乎总是最慢。只在「真的逐条、且 Pandas 批次语义不对」时用，比如必须持有逐条外部句柄（一般更该 `mapPartitions`）。\n\n口述对照：\n```python\nfrom pyspark.sql import functions as F\nfrom pyspark.sql.functions import udf, pandas_udf\nfrom pyspark.sql.types import IntegerType\nimport pandas as pd\n\n# 1) 默认：内置。能下推、能 codegen\ndf = spark.table(\"dwd_pay\").where(F.col(\"dt\") == \"2026-11-30\")\nok = df.withColumn(\n    \"pay_fen\",\n    (F.col(\"pay_amt\") * 100).cast(\"bigint\")\n).where(F.col(\"pay_fen\") > 0)\n\n# 2) 千万别这样：把 +1 / 空值判断包进 Python\n@udf(IntegerType())\ndef plus_one(x):\n    return None if x is None else int(x) + 1\n\n# 慢且丢下推：where 里用这个，Parquet 不能裁行\nbad = df.where(plus_one(F.col(\"uid\")) > 0)\n\n# 3) 必须用 Python 时：向量化，先 SQL 滤再进 UDF\n@pandas_udf(IntegerType())\ndef parse_level(s: pd.Series) -> pd.Series:\n    # 假设没有等价内置：从标签串里取等级\n    return s.str.extract(r\"lv=(\\d+)\", expand=False).astype(\"Int64\")\n\nuse = (\n    df.where(F.col(\"dt\") == \"2026-11-30\")   # 分区裁剪留在 JVM 侧\n      .where(F.col(\"tag\").isNotNull())\n      .withColumn(\"lv\", parse_level(F.col(\"tag\")))\n)\n```\n\n**优化器被打掉的几件事，面试要主动报。**\n- **谓词下推 / 分区裁剪：** `where(my_udf(col) = 1)` 时，数据源必须先把列读出来再进 Python，不能在 Parquet row group 上砍行。能先写成 `where(col is not null and dt = ...)` 再 UDF。\n- **列裁剪：** UDF 如果闭包了整行 `struct` 或 `*`，优化器不敢丢列。\n- **Whole-stage codegen：** UDF 边界会把流水线切开，两边的 Java 表达式不能融进同一个生成函数。\n- **AQE / CBO：** 看不到选择率，后面 Join、聚合的估计会飘；倾斜发生在 UDF 输出 key 上，skewJoin 也帮不上。\n\n**必须用 UDF 的边界。**\n- 没有稳定内置：特定解析、行业码表规则、已有经过测试的 Python 库。\n- 小模型/分词：把模型 **broadcast**，在 Pandas UDF 或 `mapPartitions` 里复用，不要每行 `load_model()`。\n- 先把数据在 JVM 侧滤小：分区、状态、空值先切，UDF 只碰必要列。\n- 分组后的复杂逻辑用 `GROUPED_MAP` / `applyInPandas`，但要保证单组能进 executor 内存；超热 key 先打散，和倾斜那题同一套。\n\n**选型口诀。**\n1. 先搜 Spark SQL 内置和高阶函数，90% 的「字符串切一下、打个 hash、if-else」不该进 Python。\n2. 必须 Python 且按列：Pandas UDF（SCALAR / SCALAR_ITER）。\n3. 必须按组、输出另张表：`applyInPandas` / `mapInPandas`，控制组大小。\n4. 要持有连接、一次处理整个分区：`mapPartitions` / `rdd.mapPartitions`，比逐行 UDF 少序列化轮次。\n5. 永远不要在 UDF 里访问 MySQL / HTTP / 再开一个 SparkSession。\n\n**怎么证明没写错。** `df.explain(mode=\"formatted\")` 里 Filter 应该在 Scan 的 PushedFilters 里，而不是 Scan 之后接 `BatchEvalPython` / `ArrowEvalPython` 再 Filter。Spark UI 的 Stage 里出现大量 Python runner / 序列化时间，就是 UDF 税。作业绿只说明没抛异常。\n\n口述案例：有人把 `pay_amt is not null and pay_amt > 0` 写成 Python UDF，日表 2 亿行全扫进 Python 再丢 80%。改回 `F.col(\"pay_amt\") > 0` 后，Parquet 谓词下推，Stage 时间掉一个数量级。UDF 不是错，是用错层。\n\n收尾：面试官要听「内置给优化器、UDF 是黑盒 → 三档代价 → 先滤后算、声明类型 → explain 看有没有 BatchEvalPython」。能主动说谓词下推被打掉、不要在 UDF 里查库，这题就过了。",
+    "followups": [
+      {
+        "q": "Pandas UDF 一定比逐行 UDF 快吗？什么时候反而更慢、甚至把 executor 打爆？",
+        "a": "不是。Pandas UDF 赢在「批次 + Arrow 零拷贝/少拷贝」，函数本身必须是向量化的（Series 运算、NumPy）。你在 Pandas UDF 里 `for x in s: ...` 或 `s.apply(lambda x: ...)`，既付了 Arrow 组批的内存，又没甩掉 Python 循环，常比普通 UDF 更慢更吃内存。批次太大（`spark.sql.execution.arrow.maxRecordsPerBatch`）时，单批 Arrow 缓冲能把 executor 堆外/Python 堆打满；分组 `applyInPandas` 更危险——倾斜组会把整个热 key 载入一份 pandas.DataFrame。对策：逻辑真向量化、先滤再进、热 key 打散或单独链路、调小 batch、看 UI 的峰值内存而不是只看「我用了 pandas_udf」。Scala/Java 内置仍然是第一档，Pandas UDF 是「必须 Python」时的第二档，不是默认档。"
+      },
+      {
+        "q": "怎么用 explain 证明 UDF 把下推打掉了？where 写在 UDF 前和写在 UDF 后差在哪？",
+        "a": "看 formatted 计划：Scan 节点的 PushedFilters / PartitionFilters 里有 `dt=`、`is not null`、`pay_amt > 0`，说明源端就砍了。若 Filter 出现在 `BatchEvalPython` / `ArrowEvalPython` 之后，就是先把列读进 Python 再滤。把能用内置表达的谓词写在 UDF **前面**（链式 `.where(dt).where(amt>0).withColumn(..., pandas_udf)`），优化器才可能下推；写在 UDF 输出上（`.withColumn(\"x\", udf).where(col(\"x\")>0)`）时，过滤发生在 Python 之后，扫描量不会少。分区列比较必须用字面量/内置，不要 `udf(dt)=='2026-11-30'`，否则连分区裁剪都会丢。"
+      },
+      {
+        "q": "必须调用第三方库（分词、加密、小模型）时，UDF、mapPartitions、broadcast 怎么组合？能开很多 Python 进程扛 QPS 吗？",
+        "a": "模型/大词典放 Driver 再 `broadcast`，在 `mapPartitions` 或 Pandas ITERATOR UDF 里 **每个分区 load 一次**（从 broadcast 取），禁止每行 `joblib.load`。分词这种按列向量不了的，用 iterator 型 Pandas UDF 或 mapPartitions，控制批次。加密若有 JVM 库（或 Spark 内置 hash），优先不过 Python。不要靠「加 executor / 加 Python worker」硬扛：每个 worker 一份模型副本，内存线性涨，GC 和启动会先爆。先在 JVM 侧把行数滤到必须处理的集合，再进 Python；吞吐不够就考虑离线预先打好标签表，而不是在大 Join 的热路径上套 UDF。"
+      }
+    ],
+    "pitfalls": [
+      "用 Python UDF 包一层 +1、空值判断、日期截断，丢掉 codegen 和下推",
+      "不声明返回类型，结果全变成 string / object，后面 Join 类型对不上",
+      "闭包捕获 Driver 上的大 dict / 模型，每个 task 重复序列化一份",
+      "在 UDF 里访问数据库或 HTTP，把 executor 变成同步爬虫，还没有重试语义",
+      "where 写在 UDF 输出上，还以为分区裁剪和 Parquet 谓词还在",
+      "Pandas UDF 里写 Python for 循环，既占 Arrow 批次内存又没有向量化",
+      "applyInPandas 碰上热 key，单组 pandas.DataFrame 把 executor 打爆"
+    ],
+    "keywords": [
+      "Python UDF",
+      "Pandas UDF",
+      "Catalyst",
+      "Arrow",
+      "谓词下推",
+      "BatchEvalPython"
+    ],
+    "anchor": "内置函数给优化器看表达式，UDF 是黑盒：能用 SQL 就别写 UDF；必须写就先过滤再向量化，并用 explain 确认没掉进 Python。"
   }
 ]

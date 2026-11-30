@@ -1,0 +1,163 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Spark 里为什么尽量不用 Python UDF？必须用时普通 UDF、Pandas UDF 和内置函数怎么选？ | 每日面试问答</title>
+    <link rel="stylesheet" href="../style.css">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&family=Noto+Sans+SC:wght@400;500;600;700&display=swap" rel="stylesheet">
+</head>
+<body>
+    <header class="site-header">
+        <div class="container">
+            <a href="../index.html" class="logo">
+                <span class="logo-icon">&#x25C7;</span>
+            </a>
+            <span class="header-date">2026-11-30</span>
+        </div>
+    </header>
+
+    <main class="container">
+        <article class="problem-card">
+            <header class="problem-header">
+                <div class="problem-meta">
+                    <span class="problem-id">#89</span>
+                    <span class="problem-type tag-bigdata">大数据计算</span>
+                    <span class="problem-difficulty difficulty-medium">中等</span>
+                </div>
+                <h1 class="problem-title">Spark 里为什么尽量不用 Python UDF？必须用时普通 UDF、Pandas UDF 和内置函数怎么选？</h1>
+                <div class="topic-row"><span class="topic-chip">Spark</span><span class="topic-chip">UDF</span><span class="topic-chip">Pandas UDF</span><span class="topic-chip">Catalyst</span><span class="topic-chip">Arrow</span><span class="topic-chip">谓词下推</span></div>
+            </header>
+
+            <section class="section">
+                <h2 class="section-title">
+                    <span class="section-icon">&#x1F3AF;</span>
+                    考察意图
+                </h2>
+                <div class="problem-description">
+                    <p>考察候选人会不会把 UDF 当成「把 Python 函数丢进 Spark 就分布式了」。要能说清内置表达式走 Catalyst/Tungsten，Python UDF 是优化器看不见的黑盒；必须用时能在逐行 UDF、Pandas/Arrow 向量化、mapPartitions 之间选型。只会写 @udf，说不清谓词下推被打掉、Python worker 序列化代价，这题就浅了。</p>
+                </div>
+            </section>
+
+            <section class="section">
+                <h2 class="section-title">
+                    <span class="section-icon">&#x1F4D0;</span>
+                    回答框架
+                </h2>
+                <div class="framework-box">
+                    <ol class="answer-framework"><li>先定性：UDF 把表达式变成黑盒，不是让 Python 自动变快、也不是新的执行引擎。</li><li>三档代价：SQL/内置函数（codegen + 下推）→ Pandas/Arrow 向量化 UDF → 逐行 Python UDF。</li><li>边界：没有等价内置、复杂跨行/第三方库才写 UDF；能用 expr、when、内置高阶函数就别包一层。</li><li>落地：声明返回类型、别闭包大对象、别在 UDF 里查库；用 explain / UI 证明没掉进 Python runner。</li><li>收口：UDF 是性能债。写了就要验收 CPU、序列化和能否下推，而不是作业绿了就算完。</li></ol>
+                </div>
+            </section>
+
+            <section class="section highlight-box">
+                <h2 class="section-title">
+                    <span class="section-icon">&#x1F4AC;</span>
+                    参考答案（口述版）
+                </h2>
+                <div class="answer-body">
+                    <p>一句话：Spark SQL 的内置函数是给优化器看的表达式；Python UDF 是「到 Python 进程里逐行（或按批）算完再搬回来」。能用 SQL / 内置就别写 UDF；必须写，先问能不能向量化，再问能不能先过滤再进 UDF。</p>
+<p><strong>先把会错的直觉说死。</strong> <code>@udf</code> 不会让函数「自动分布式加速」。Task 还是按分区跑，只是每条记录要：JVM 序列化 → socket 丢给 Python worker → 你的函数 → 再序列化回来。Catalyst 看不见函数体，不能下推、不能 codegen、不能把 <code>col + 1</code> 收成向量指令。AQE 也看不见 UDF 里的倾斜和过滤，这和 #75 说的「UDF 黑盒」是同一件事。</p>
+<p><strong>三档，按「优化器还能不能看见」说。</strong></p>
+<ul><li><strong>内置函数 / SQL 表达式 / DataFrame API。</strong> <code>when</code>、<code>coalesce</code>、<code>from_unixtime</code>、<code>regexp_extract</code>、高阶函数 <code>transform</code>/<code>filter</code>、内置 <code>hash</code>/<code>xxhash64</code>。走 Whole-stage codegen 和 Tungsten 二进制，谓词能下推到 Parquet，列裁剪还在。这是默认档。</li></ul>
+<ul><li><strong>Pandas UDF（Spark 3 起常叫 Vectorized UDF / Arrow）。</strong> 按 Arrow 批次在 Python 里吃 <code>pandas.Series</code> / <code>Iterator[pd.Series]</code>，一次一批而不是一行一次 pickle。适合：必须用 Python 生态（jieba、sklearn 推理小模型、复杂字符串），但逻辑是<strong>按列向量化</strong>的。类型必须用 <code>pandas_udf</code> 的 <code>DoubleType()</code> 等声明清楚。</li></ul>
+<ul><li><strong>逐行 Python UDF（<code>@udf</code> / <code>UserDefinedFunction</code>）。</strong> 一行一调，序列化最贵，几乎总是最慢。只在「真的逐条、且 Pandas 批次语义不对」时用，比如必须持有逐条外部句柄（一般更该 <code>mapPartitions</code>）。</li></ul>
+<p>口述对照：</p>
+<pre><code>from pyspark.sql import functions as F
+from pyspark.sql.functions import udf, pandas_udf
+from pyspark.sql.types import IntegerType
+import pandas as pd
+
+# 1) 默认：内置。能下推、能 codegen
+df = spark.table("dwd_pay").where(F.col("dt") == "2026-11-30")
+ok = df.withColumn(
+    "pay_fen",
+    (F.col("pay_amt") * 100).cast("bigint")
+).where(F.col("pay_fen") &gt; 0)
+
+# 2) 千万别这样：把 +1 / 空值判断包进 Python
+@udf(IntegerType())
+def plus_one(x):
+    return None if x is None else int(x) + 1
+
+# 慢且丢下推：where 里用这个，Parquet 不能裁行
+bad = df.where(plus_one(F.col("uid")) &gt; 0)
+
+# 3) 必须用 Python 时：向量化，先 SQL 滤再进 UDF
+@pandas_udf(IntegerType())
+def parse_level(s: pd.Series) -&gt; pd.Series:
+    # 假设没有等价内置：从标签串里取等级
+    return s.str.extract(r"lv=(\d+)", expand=False).astype("Int64")
+
+use = (
+    df.where(F.col("dt") == "2026-11-30")   # 分区裁剪留在 JVM 侧
+      .where(F.col("tag").isNotNull())
+      .withColumn("lv", parse_level(F.col("tag")))
+)</code></pre>
+<p><strong>优化器被打掉的几件事，面试要主动报。</strong><br>- <strong>谓词下推 / 分区裁剪：</strong> <code>where(my_udf(col) = 1)</code> 时，数据源必须先把列读出来再进 Python，不能在 Parquet row group 上砍行。能先写成 <code>where(col is not null and dt = ...)</code> 再 UDF。<br>- <strong>列裁剪：</strong> UDF 如果闭包了整行 <code>struct</code> 或 <code>*</code>，优化器不敢丢列。<br>- <strong>Whole-stage codegen：</strong> UDF 边界会把流水线切开，两边的 Java 表达式不能融进同一个生成函数。<br>- <strong>AQE / CBO：</strong> 看不到选择率，后面 Join、聚合的估计会飘；倾斜发生在 UDF 输出 key 上，skewJoin 也帮不上。</p>
+<p><strong>必须用 UDF 的边界。</strong><br>- 没有稳定内置：特定解析、行业码表规则、已有经过测试的 Python 库。<br>- 小模型/分词：把模型 <strong>broadcast</strong>，在 Pandas UDF 或 <code>mapPartitions</code> 里复用，不要每行 <code>load_model()</code>。<br>- 先把数据在 JVM 侧滤小：分区、状态、空值先切，UDF 只碰必要列。<br>- 分组后的复杂逻辑用 <code>GROUPED_MAP</code> / <code>applyInPandas</code>，但要保证单组能进 executor 内存；超热 key 先打散，和倾斜那题同一套。</p>
+<p><strong>选型口诀。</strong><br>1. 先搜 Spark SQL 内置和高阶函数，90% 的「字符串切一下、打个 hash、if-else」不该进 Python。<br>2. 必须 Python 且按列：Pandas UDF（SCALAR / SCALAR_ITER）。<br>3. 必须按组、输出另张表：<code>applyInPandas</code> / <code>mapInPandas</code>，控制组大小。<br>4. 要持有连接、一次处理整个分区：<code>mapPartitions</code> / <code>rdd.mapPartitions</code>，比逐行 UDF 少序列化轮次。<br>5. 永远不要在 UDF 里访问 MySQL / HTTP / 再开一个 SparkSession。</p>
+<p><strong>怎么证明没写错。</strong> <code>df.explain(mode="formatted")</code> 里 Filter 应该在 Scan 的 PushedFilters 里，而不是 Scan 之后接 <code>BatchEvalPython</code> / <code>ArrowEvalPython</code> 再 Filter。Spark UI 的 Stage 里出现大量 Python runner / 序列化时间，就是 UDF 税。作业绿只说明没抛异常。</p>
+<p>口述案例：有人把 <code>pay_amt is not null and pay_amt &gt; 0</code> 写成 Python UDF，日表 2 亿行全扫进 Python 再丢 80%。改回 <code>F.col("pay_amt") &gt; 0</code> 后，Parquet 谓词下推，Stage 时间掉一个数量级。UDF 不是错，是用错层。</p>
+<p>收尾：面试官要听「内置给优化器、UDF 是黑盒 → 三档代价 → 先滤后算、声明类型 → explain 看有没有 BatchEvalPython」。能主动说谓词下推被打掉、不要在 UDF 里查库，这题就过了。</p>
+                </div>
+            </section>
+
+            <section class="section">
+                <h2 class="section-title">
+                    <span class="section-icon">&#x1F50D;</span>
+                    关键词
+                </h2>
+                <div class="keyword-row"><span class="keyword-chip">Python UDF</span><span class="keyword-chip">Pandas UDF</span><span class="keyword-chip">Catalyst</span><span class="keyword-chip">Arrow</span><span class="keyword-chip">谓词下推</span><span class="keyword-chip">BatchEvalPython</span></div>
+            </section>
+
+            <section class="section">
+                <h2 class="section-title">
+                    <span class="section-icon">&#x1F4AD;</span>
+                    面试官可能的追问
+                </h2>
+                <div class="followups">
+                    <div class="followup-item">
+            <h4>追问 1：Pandas UDF 一定比逐行 UDF 快吗？什么时候反而更慢、甚至把 executor 打爆？</h4>
+            <div class="followup-answer"><p>不是。Pandas UDF 赢在「批次 + Arrow 零拷贝/少拷贝」，函数本身必须是向量化的（Series 运算、NumPy）。你在 Pandas UDF 里 <code>for x in s: ...</code> 或 <code>s.apply(lambda x: ...)</code>，既付了 Arrow 组批的内存，又没甩掉 Python 循环，常比普通 UDF 更慢更吃内存。批次太大（<code>spark.sql.execution.arrow.maxRecordsPerBatch</code>）时，单批 Arrow 缓冲能把 executor 堆外/Python 堆打满；分组 <code>applyInPandas</code> 更危险——倾斜组会把整个热 key 载入一份 pandas.DataFrame。对策：逻辑真向量化、先滤再进、热 key 打散或单独链路、调小 batch、看 UI 的峰值内存而不是只看「我用了 pandas_udf」。Scala/Java 内置仍然是第一档，Pandas UDF 是「必须 Python」时的第二档，不是默认档。</p></div>
+        </div>
+<div class="followup-item">
+            <h4>追问 2：怎么用 explain 证明 UDF 把下推打掉了？where 写在 UDF 前和写在 UDF 后差在哪？</h4>
+            <div class="followup-answer"><p>看 formatted 计划：Scan 节点的 PushedFilters / PartitionFilters 里有 <code>dt=</code>、<code>is not null</code>、<code>pay_amt &gt; 0</code>，说明源端就砍了。若 Filter 出现在 <code>BatchEvalPython</code> / <code>ArrowEvalPython</code> 之后，就是先把列读进 Python 再滤。把能用内置表达的谓词写在 UDF <strong>前面</strong>（链式 <code>.where(dt).where(amt&gt;0).withColumn(..., pandas_udf)</code>），优化器才可能下推；写在 UDF 输出上（<code>.withColumn("x", udf).where(col("x")&gt;0)</code>）时，过滤发生在 Python 之后，扫描量不会少。分区列比较必须用字面量/内置，不要 <code>udf(dt)=='2026-11-30'</code>，否则连分区裁剪都会丢。</p></div>
+        </div>
+<div class="followup-item">
+            <h4>追问 3：必须调用第三方库（分词、加密、小模型）时，UDF、mapPartitions、broadcast 怎么组合？能开很多 Python 进程扛 QPS 吗？</h4>
+            <div class="followup-answer"><p>模型/大词典放 Driver 再 <code>broadcast</code>，在 <code>mapPartitions</code> 或 Pandas ITERATOR UDF 里 <strong>每个分区 load 一次</strong>（从 broadcast 取），禁止每行 <code>joblib.load</code>。分词这种按列向量不了的，用 iterator 型 Pandas UDF 或 mapPartitions，控制批次。加密若有 JVM 库（或 Spark 内置 hash），优先不过 Python。不要靠「加 executor / 加 Python worker」硬扛：每个 worker 一份模型副本，内存线性涨，GC 和启动会先爆。先在 JVM 侧把行数滤到必须处理的集合，再进 Python；吞吐不够就考虑离线预先打好标签表，而不是在大 Join 的热路径上套 UDF。</p></div>
+        </div>
+                </div>
+            </section>
+
+            <section class="section pitfalls-section">
+                <h2 class="section-title">
+                    <span class="section-icon">&#x26A0;&#xFE0F;</span>
+                    常见踩坑
+                </h2>
+                <div class="pitfalls">
+                    <ul class="pitfall-list"><li>用 Python UDF 包一层 +1、空值判断、日期截断，丢掉 codegen 和下推</li><li>不声明返回类型，结果全变成 string / object，后面 Join 类型对不上</li><li>闭包捕获 Driver 上的大 dict / 模型，每个 task 重复序列化一份</li><li>在 UDF 里访问数据库或 HTTP，把 executor 变成同步爬虫，还没有重试语义</li><li>where 写在 UDF 输出上，还以为分区裁剪和 Parquet 谓词还在</li><li>Pandas UDF 里写 Python for 循环，既占 Arrow 批次内存又没有向量化</li><li>applyInPandas 碰上热 key，单组 pandas.DataFrame 把 executor 打爆</li></ul>
+                </div>
+            </section>
+
+            <section class="section anchor-section">
+                <h2 class="section-title">
+                    <span class="section-icon">&#x1F9E0;</span>
+                    记忆锚点
+                </h2>
+                <blockquote class="anchor-quote">内置函数给优化器看表达式，UDF 是黑盒：能用 SQL 就别写 UDF；必须写就先过滤再向量化，并用 explain 确认没掉进 Python。</blockquote>
+            </section>
+        </article>
+    </main>
+
+    <footer class="site-footer">
+        <div class="container">
+            <p>每日面试问答 &mdash; 用结构化口述，把「知道名词」练成「答得出深度」</p>
+            <p class="footer-meta">基于 <a href="https://github.com/czh55/daily_meet_question">daily_meet_question</a> · Cursor Automations 自动生成</p>
+        </div>
+    </footer>
+</body>
+</html>
