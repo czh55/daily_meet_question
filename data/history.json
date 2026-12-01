@@ -532,5 +532,11 @@
     "slug": "spark-udf-vs-builtin-pandas-udf",
     "title": "Spark 里为什么尽量不用 Python UDF？必须用时普通 UDF、Pandas UDF 和内置函数怎么选？",
     "category": "大数据计算"
+  },
+  {
+    "date": "2026-12-01",
+    "slug": "ab-triggered-analysis-itt",
+    "title": "实验只对进入某页面的用户生效，没曝光的人能不能从分析里扔掉？ITT 和触发分析怎么做？",
+    "category": "A/B实验"
   }
 ]

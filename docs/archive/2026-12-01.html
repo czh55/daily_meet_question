@@ -1,0 +1,156 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>实验只对进入某页面的用户生效，没曝光的人能不能从分析里扔掉？ITT 和触发分析怎么做？ | 每日面试问答</title>
+    <link rel="stylesheet" href="../style.css">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&family=Noto+Sans+SC:wght@400;500;600;700&display=swap" rel="stylesheet">
+</head>
+<body>
+    <header class="site-header">
+        <div class="container">
+            <a href="../index.html" class="logo">
+                <span class="logo-icon">&#x25C7;</span>
+            </a>
+            <span class="header-date">2026-12-01</span>
+        </div>
+    </header>
+
+    <main class="container">
+        <article class="problem-card">
+            <header class="problem-header">
+                <div class="problem-meta">
+                    <span class="problem-id">#90</span>
+                    <span class="problem-type tag-ab">A/B实验</span>
+                    <span class="problem-difficulty difficulty-medium">中等</span>
+                </div>
+                <h1 class="problem-title">实验只对进入某页面的用户生效，没曝光的人能不能从分析里扔掉？ITT 和触发分析怎么做？</h1>
+                <div class="topic-row"><span class="topic-chip">触发分析</span><span class="topic-chip">ITT</span><span class="topic-chip">CACE</span><span class="topic-chip">曝光</span><span class="topic-chip">选择偏差</span></div>
+            </header>
+
+            <section class="section">
+                <h2 class="section-title">
+                    <span class="section-icon">&#x1F3AF;</span>
+                    考察意图
+                </h2>
+                <div class="problem-description">
+                    <p>考察候选人会不会把「没看到新功能的人」从实验里删掉。要讲清默认报 ITT（按随机分配，不管有没有曝光）、扔掉未曝光会引入选择偏差，以及合法触发分析必须用「不受处理影响的触发条件」。只会说「稀释了所以筛曝光用户」、用实验组曝光去筛对照，这题就浅了。</p>
+                </div>
+            </section>
+
+            <section class="section">
+                <h2 class="section-title">
+                    <span class="section-icon">&#x1F4D0;</span>
+                    回答框架
+                </h2>
+                <div class="framework-box">
+                    <ol class="answer-framework"><li>先定默认：分析跟随机走，报 ITT——分到哪组就算哪组，没看到功能的人不能扔。</li><li>说清稀释：功能只在某页面出现时，ITT 会被未触发用户往 0 拉，这是代价不是借口。</li><li>合法触发：触发条件必须在两组以同一规则、且不被处理本身改变（反事实也能触发）。</li><li>若要「看到的人」的效果：用 CACE ≈ ITT / 触发率，而不是删样本再做 t 检验。</li><li>收口：触发率本身是护栏；触发被处理改变就只报 ITT，不要事后筛选。</li></ol>
+                </div>
+            </section>
+
+            <section class="section highlight-box">
+                <h2 class="section-title">
+                    <span class="section-icon">&#x1F4AC;</span>
+                    参考答案（口述版）
+                </h2>
+                <div class="answer-body">
+                    <p>一句话：实验分析默认跟随机分配走，不跟「有没有看到新功能」走。没曝光的人不能扔。功能只在某页出现、ITT 被稀释时，要做的是预先定义不受处理影响的触发，再在触发子集上比，或用 ITT 去除以触发率得到 CACE；不是把没点开的人从分母里删掉。</p>
+<p><strong>先把会错的直觉说死。</strong> 产品说「新按钮只在购物车页出现，没进购物车的人根本看不到，留着他们不是稀释效应吗？」稀释是真的，但<strong>删样本不是无偏的修正</strong>。谁进购物车、谁刷到按钮、谁停留够长，往往和活跃度、购买意向绑在一起；更糟的是，处理本身会改变谁被曝光（按钮更显眼 → 实验组进后续页的人更多）。你在实验组留下「看到了的人」，在对照留下「假如用旧版也会走到这儿的人」，两边已经不是同一群人。这和 SRM 那题的触发偏倚、活动评估里「参与 vs 未参与」是同一类错：处理组被定义成「实际吃到处理的人」。</p>
+<p><strong>ITT：按分配估意图。</strong> Intent-to-Treat：Y 的组间差，样本是随机单元的全集。分到 B 但从未打开目标页，仍然算 B。它回答的是「把这套策略按你的分流规则铺出去，人均指标会怎么变」——这正是全量后会发生的事：全站总有人进不了那个页。ITT 保守、可复现，和随机化同构，SRM、显著性、样本量和它对齐。</p>
+<p><strong>稀释从哪来。</strong> 记潜在结果。若只有触发者才可能被改变，未触发者的处理效应是 0，则</p>
+<pre><code>ITT = E[Y|Z=1] − E[Y|Z=0] = P(触发) × CACE</code></pre>
+<p>触发率 20%，真实触发者 +5%，ITT 只有 +1%。业务会觉得「不显著、没效果」。其实功效是按 ITT 算的：要在触发率 20% 的产品上看到触发者 +5%，样本量大约按 1/0.2² 涨，不是把样本删到触发者再套原公式。</p>
+<p><strong>合法触发分析：条件必须「反事实也可触发」。</strong> 触发 T 要满足：<br>1. <strong>预先定义</strong>，写进实验文档，不能看完结果再找「谁像看到了」。<br>2. <strong>两组同一规则</strong>，用实验前就有、或不受本次 UI 影响的日志：进入某 URL、服务端下发某页面、满足准入（老客、某国）。<br>3. <strong>不受处理影响</strong>（ignorability of trigger / exclusion 的工程版）：就算分到对照，只要走到这一步，也会被标成触发。按钮颜色实验：触发 = 「打开购物车页」（页在改按钮之前）。推荐卡样式实验：触发 = 「请求了 Feed 接口」，不要用「卡片曝光时长 &gt; 1s」——新样式会改变停留。<br>4. <strong>触发后才分流或打标</strong> 更干净：先判定 trigger，再在触发者里随机。这样 ITT 和触发分析重合，没有稀释。做不到就事后用同一套 T 过滤两组。</p>
+<p>口述对照：</p>
+<pre><code>-- 合法：触发用「打开购物车」——处理改的是车页上的按钮，不改谁打开车
+WITH triggered AS (
+  SELECT user_id, bucket, -- 随机桶，实验前哈希
+         1 AS triggered
+  FROM dwd_pageview
+  WHERE dt BETWEEN '2026-12-01' AND '2026-12-14'
+    AND page = 'cart'
+  GROUP BY user_id, bucket
+),
+base AS (  -- 全集，ITT 用这张
+  SELECT user_id, bucket FROM dwd_exp_assign WHERE exp_id = 'checkout_btn'
+)
+SELECT
+  b.bucket,
+  COUNT(*) AS n_itt,
+  AVG(o.gmv) AS gmv_itt,           -- ITT：没开过购物车的人 GMV=0 也留着
+  AVG(CASE WHEN t.triggered=1 THEN o.gmv END) AS gmv_triggered  -- 仅触发子集
+FROM base b
+LEFT JOIN triggered t ON b.user_id = t.user_id
+LEFT JOIN ads_user_gmv o ON b.user_id = o.user_id AND o.dt_range = 'exp'
+GROUP BY b.bucket;
+-- 非法：WHERE exposed_new_btn = 1  → 对照永远筛空，或用实验组曝光去匹配对照</code></pre>
+<p><strong>CACE：看到的人的效果，不是删样本的 t 检验。</strong> Complier Average Causal Effect（也叫 LATE）：在「分到处理就会触发、分到对照就不会以处理形态触发」的人身上的效应。工程近似：触发定义合法且处理只通过「是否以新形态曝光」影响 Y 时，</p>
+<pre><code>CACE ≈ ITT / (触发率_B − 触发率_A)</code></pre>
+<p>若对照按定义也会「触发」（打开同一页），分母是实验组实际新形态曝光率；若两组触发率接近，分母 ≈ 触发率。标准误要用 delta method 或 bootstrap，不能把子集当独立样本用原 n。CACE 回答「对走到这一步的人，按钮值不值得做」；不能拿它乘全站 DAU 去报 GMV，除非你说明触发率全量后不变。</p>
+<p><strong>触发被处理改变时，不要筛。</strong> 首页加入口 → 实验组进购物车的人变多，触发率组间已经显著不同：这本身是效应（或 SRM 的近亲）。再按「进了购物车」筛，等于按碰撞筛选，选择偏差比稀释更脏。此时只报 ITT，把触发率当过程指标/护栏；要拆直接效应，得换设计（入口和车页按钮拆成两个实验，或对「本来就会进车」的人做分层，分层键必须是实验前特征）。</p>
+<p>口述例子：结账页改「提交」按钮文案，只有打开结账页的人能看到。实验组把未打开结账的人删掉再比支付率，实验组支付率 +8pp 且显著——因为留下的是更想买的人，而且新文案让更多犹豫用户留下来，对照按旧文案「离开」的人被实验组收进来，两边触发者不可比。改成：全集报 ITT 支付率 +1.2pp（含未打开结账的 0）；触发 = 打开结账页（服务端 page_enter，两组触发率 18.1% vs 18.0%，SRM 级检查通过）；触发子集 +6.6pp；CACE ≈ 1.2% / 18% ≈ 6.7pp。会上三行一起报：ITT（上线预期）、触发率（覆盖）、CACE（对走到这步的人）。只报 +8pp 是在删样本邀功。</p>
+<p><strong>和邻近几题的边界。</strong> 触发偏倚不是 SRM：SRM 看的是桶人数比，触发分析看的是「谁进分析集」。SUTVA 讲别人进组影响你；这题讲你自己「看到与否」不是随机的。活动评估里「核销 vs 未核销」同构：核销是内生处理，不是合法触发。</p>
+<p>收尾：面试官要听「默认 ITT，不扔未曝光 → 稀释用合法触发或 ITT/触发率，不删样本 → 触发必须反事实也可发生 → 触发率被处理改变就只报 ITT」。能主动说 CACE 不能当全站效果去乘 DAU，这题就过了。</p>
+                </div>
+            </section>
+
+            <section class="section">
+                <h2 class="section-title">
+                    <span class="section-icon">&#x1F50D;</span>
+                    关键词
+                </h2>
+                <div class="keyword-row"><span class="keyword-chip">ITT</span><span class="keyword-chip">触发分析</span><span class="keyword-chip">CACE</span><span class="keyword-chip">稀释</span><span class="keyword-chip">选择偏差</span><span class="keyword-chip">反事实触发</span></div>
+            </section>
+
+            <section class="section">
+                <h2 class="section-title">
+                    <span class="section-icon">&#x1F4AD;</span>
+                    面试官可能的追问
+                </h2>
+                <div class="followups">
+                    <div class="followup-item">
+            <h4>追问 1：怎样判断一个触发条件合不合法？「曝光时长超过 1 秒」「点击了新按钮」能当触发吗？</h4>
+            <div class="followup-answer"><p>合法触发要过三问：① 对照用户按同一套日志规则也会被标上吗？② 处理会不会改变谁被标上？③ 是实验前定的，还是看完结果挑的？服务端「请求了目标页 / 接口」通常合法；客户端「卡片可见且停留 &gt;1s」经常非法——新样式、新排序会改停留，触发率组间会分叉。『点击了新按钮』几乎一定非法：对照没有新按钮，点击本身就是处理，拿它筛等于只留处理组里的 complier。更干净的设计是 trigger-then-randomize：进入目标页后再哈希分流，分析集和触发集重合。已经按 uv 分流了，就用实验前特征或处理之前的一步当 T，并报两组触发率；触发率差超过 SRM 阈值，触发分析作废，只信 ITT。</p></div>
+        </div>
+<div class="followup-item">
+            <h4>追问 2：业务只要「看到的人提升了多少」，ITT 和 CACE 怎么汇报？能用 CACE 乘用户数报 GMV 吗？</h4>
+            <div class="followup-answer"><p>三行一起：① ITT = 按分流规则铺出去的人均变化，对应全量后的大盘预期；② 触发率 = 覆盖，决定稀释和能不能推广；③ CACE ≈ ITT / 有效触发率差，对应「走到这一步的人」。业务听 CACE 更爽，但决策要以 ITT 为准：全量不会让所有人变成触发者。CACE × 全站 DAU 会把未触发用户当成同样提升，高估 GMV；最多 CACE × 预期触发人数，并假设全量后触发率不变。触发率会被处理改变时，这个乘法更不能做。功效和停实验也按 ITT 的 MDE，不要按触发子集的 n 去套样本公式，否则假阳性会涨。</p></div>
+        </div>
+<div class="followup-item">
+            <h4>追问 3：实验组曝光用户 vs 全部对照、或给对照做倾向匹配，能代替触发分析吗？</h4>
+            <div class="followup-answer"><p>不能。实验组曝光 vs 全部对照把处理组收成高意向子集，对照仍是全集，组间差里混了选择，方向通常是高估。给曝光用户找对照匹配（倾向得分、同样页面路径）看起来像，但匹配用的特征若含实验期行为（路径、停留），这些特征可能已被处理改变，匹配在补一个内生变量；若只用实验前特征，匹配的是『事前像会触发的人』，这其实是在用实验前协变量做分层/CUPED，不是曝光后筛选——那是合法的，但要承认估的仍接近 ITT 在高意向层的效应，不是观测到曝光的 CACE。能做的合法替代：实验前分位数分层、CUPED、以及预先定义的触发子集。观测到的曝光永远不能当随机。</p></div>
+        </div>
+                </div>
+            </section>
+
+            <section class="section pitfalls-section">
+                <h2 class="section-title">
+                    <span class="section-icon">&#x26A0;&#xFE0F;</span>
+                    常见踩坑
+                </h2>
+                <div class="pitfalls">
+                    <ul class="pitfall-list"><li>把没看到新功能的用户从实验组和对照里删掉再做 t 检验，把选择偏差当去稀释</li><li>用实验组的曝光日志去筛对照，或拿「点击了新按钮」当触发条件</li><li>触发率已被处理改变（新入口、新样式改停留）仍做触发子集对比</li><li>只报触发子集的显著提升，用它乘全站 DAU 去报 GMV</li><li>功效按触发后的 n 算、停实验按子集 p 值，假阳性膨胀</li><li>把 ITT 不显著当成功能无效，不拆触发率和 CACE，误杀覆盖窄但局部有效的策略</li></ul>
+                </div>
+            </section>
+
+            <section class="section anchor-section">
+                <h2 class="section-title">
+                    <span class="section-icon">&#x1F9E0;</span>
+                    记忆锚点
+                </h2>
+                <blockquote class="anchor-quote">分析跟随机走、不跟曝光走：没看到的人不能扔；要估「看到的人」的效果，先定义不受处理影响的触发，再用 ITT 去除以触发率。</blockquote>
+            </section>
+        </article>
+    </main>
+
+    <footer class="site-footer">
+        <div class="container">
+            <p>每日面试问答 &mdash; 用结构化口述，把「知道名词」练成「答得出深度」</p>
+            <p class="footer-meta">基于 <a href="https://github.com/czh55/daily_meet_question">daily_meet_question</a> · Cursor Automations 自动生成</p>
+        </div>
+    </footer>
+</body>
+</html>
