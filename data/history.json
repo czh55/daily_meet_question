@@ -538,5 +538,11 @@
     "slug": "ab-triggered-analysis-itt",
     "title": "实验只对进入某页面的用户生效，没曝光的人能不能从分析里扔掉？ITT 和触发分析怎么做？",
     "category": "A/B实验"
+  },
+  {
+    "date": "2026-12-02",
+    "slug": "biz-ltv-cac-payback",
+    "title": "用户 LTV 怎么算？拿历史累计消费当生命周期价值、再和 CAC 比，哪里会骗人？",
+    "category": "业务分析"
   }
 ]
