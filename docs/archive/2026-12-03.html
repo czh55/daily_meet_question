@@ -1,0 +1,149 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>新客 GMV、老客 GMV、支付转化要一次算出来，SQL 怎么写？条件聚合和多次子查询怎么选？ | 每日面试问答</title>
+    <link rel="stylesheet" href="../style.css">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&family=Noto+Sans+SC:wght@400;500;600;700&display=swap" rel="stylesheet">
+</head>
+<body>
+    <header class="site-header">
+        <div class="container">
+            <a href="../index.html" class="logo">
+                <span class="logo-icon">&#x25C7;</span>
+            </a>
+            <span class="header-date">2026-12-03</span>
+        </div>
+    </header>
+
+    <main class="container">
+        <article class="problem-card">
+            <header class="problem-header">
+                <div class="problem-meta">
+                    <span class="problem-id">#92</span>
+                    <span class="problem-type tag-sql">SQL</span>
+                    <span class="problem-difficulty difficulty-medium">中等</span>
+                </div>
+                <h1 class="problem-title">新客 GMV、老客 GMV、支付转化要一次算出来，SQL 怎么写？条件聚合和多次子查询怎么选？</h1>
+                <div class="topic-row"><span class="topic-chip">条件聚合</span><span class="topic-chip">CASE WHEN</span><span class="topic-chip">FILTER</span><span class="topic-chip">一次扫描</span><span class="topic-chip">透视</span></div>
+            </header>
+
+            <section class="section">
+                <h2 class="section-title">
+                    <span class="section-icon">&#x1F3AF;</span>
+                    考察意图
+                </h2>
+                <div class="problem-description">
+                    <p>考察候选人会不会把「同一批明细、同一粒度上要出多列指标」拆成多次扫表、多次子查询再 JOIN。要讲清条件聚合：一次 GROUP BY，用 CASE WHEN / FILTER 把不同人群、不同状态折进不同列；WHERE 是扔行，CASE 是切列。只会写三个 CTE 再对外键对齐，或把 PIVOT 当唯一写法，这题就浅了。</p>
+                </div>
+            </section>
+
+            <section class="section">
+                <h2 class="section-title">
+                    <span class="section-icon">&#x1F4D0;</span>
+                    回答框架
+                </h2>
+                <div class="framework-box">
+                    <ol class="answer-framework"><li>先钉场景：同一张明细、同一个分组键上要同时出多列（新客/老客 GMV、支付转化）→ 条件聚合，不是多次查询。</li><li>给语法：SUM/COUNT(CASE WHEN … THEN x END)，方言里的 FILTER，以及 COUNT(DISTINCT CASE …)。</li><li>对照 WHERE：WHERE 先扔行，剩下的行全部进聚合；CASE 留行，只决定这一行进哪一列、进不进这一列。</li><li>比率口径：分子分母都用条件聚合，禁止 AVG(0/1) 却在 WHERE 里先滤掉未转化。</li><li>收口：完全不同源表、不同粒度才拆查询；PIVOT / GROUPING SETS 是语法糖，底层仍是条件聚合。</li></ol>
+                </div>
+            </section>
+
+            <section class="section highlight-box">
+                <h2 class="section-title">
+                    <span class="section-icon">&#x1F4AC;</span>
+                    参考答案（口述版）
+                </h2>
+                <div class="answer-body">
+                    <p>一句话：同一批行、同一个 GROUP BY 上要出多列指标，就一次扫描，用 CASE WHEN（或 FILTER）把条件折进列。写成三个子查询再 JOIN，是在用对齐换扫描次数，还容易把粒度对丢。</p>
+<p><strong>先把会错的写法钉死。</strong> 面试官说「按天给出新客 GMV、老客 GMV、支付人数、下单人数、支付转化」。新手常写：</p>
+<pre><code>-- 三次扫描，再用 dt 去对齐
+SELECT d.dt, n.new_gmv, o.old_gmv, p.pay_uv / d.order_uv AS pay_cvr
+FROM dau_orders d
+LEFT JOIN new_gmv n ON n.dt = d.dt
+LEFT JOIN old_gmv o ON o.dt = d.dt
+LEFT JOIN pay_uv  p ON p.dt = d.dt;</code></pre>
+<p>问题有三：扫三遍；某一天没有新客时 LEFT JOIN 变 NULL，转化率分母对不齐；新老客定义若写在三个 CTE 里稍有不一致，对账对一辈子。</p>
+<p><strong>条件聚合：一行进组，多列各自决定拿不拿。</strong></p>
+<pre><code>SELECT
+  dt,
+  SUM(CASE WHEN is_new = 1 THEN gmv END)                      AS new_gmv,
+  SUM(CASE WHEN is_new = 0 THEN gmv END)                      AS old_gmv,
+  COUNT(DISTINCT user_id)                                     AS order_uv,
+  COUNT(DISTINCT CASE WHEN is_pay = 1 THEN user_id END)       AS pay_uv,
+  COUNT(DISTINCT CASE WHEN is_pay = 1 THEN user_id END)
+    * 1.0 / NULLIF(COUNT(DISTINCT user_id), 0)                AS pay_cvr
+FROM dwd_order   -- 粒度：一笔订单
+GROUP BY dt;</code></pre>
+<p>要点：<br>- <code>SUM(CASE WHEN … THEN gmv END)</code> 不匹配时是 NULL，SUM 会跳过，等价于这一列贡献 0。想显式写成 0 就加 <code>ELSE 0</code>，报表更稳，避免整列全不匹配时 SUM 得到 NULL。<br>- 人数必须 <code>COUNT(DISTINCT CASE WHEN … THEN user_id END)</code>。<code>SUM(CASE WHEN is_pay THEN 1 ELSE 0 END)</code> 是订单数，一人多单会膨胀。<br>- 转化率的分子分母来自<strong>同一句 GROUP BY</strong>，同一批行、同一个去重规则，不会出现「支付人数 CTE 用了支付成功日、下单人数用了下单日」这种错日对齐。</p>
+<p><strong>WHERE 是扔行，CASE 是切列。</strong> 这是这题的判断句。<br>- <code>WHERE is_new = 1</code>：老客行被扔掉，你再也算不出老客 GMV，也算不出「全体支付转化」。<br>- <code>CASE WHEN is_new = 1</code>：老客行还在，只是不进 <code>new_gmv</code> 这一列，仍可进 <code>order_uv</code>、<code>pay_uv</code>。<br>所以「多列切片指标」用 CASE；「整张结果集只要一个子集」才用 WHERE。两者经常叠：先 <code>WHERE dt BETWEEN … AND 业务线 = '商城'</code> 缩小扫描，再在组内 CASE 切新老、切支付。</p>
+<p><strong>FILTER 是 CASE 的方言糖。</strong> PostgreSQL / Spark 3 / DuckDB 可写：</p>
+<pre><code>SUM(gmv) FILTER (WHERE is_new = 1) AS new_gmv,
+COUNT(DISTINCT user_id) FILTER (WHERE is_pay = 1) AS pay_uv</code></pre>
+<p>语义等于 <code>SUM(CASE WHEN is_new = 1 THEN gmv END)</code>。Hive 2、很多老数仓没有 FILTER，面试先说 CASE，再补一句「有 FILTER 更可读」。不要把不会 FILTER 当成不会条件聚合。</p>
+<p><strong>新老客必须是「下单当时」的状态，不是用户维的当前标签。</strong> <code>is_new</code> 应该是：该用户在该笔订单的业务日（或支付日，口径先钉）是否仍落在「首单后 N 天」窗口。拿 <code>dim_user.is_new</code> 当前值去刷历史，去年的老客会被标成新客或反过来，趋势直接反号。正确做法是订单明细上带 <code>user_first_dt</code>，<code>is_new = (dt - user_first_dt &lt; INTERVAL 'N' DAY)</code>，窗口写进指标说明书。</p>
+<p><strong>什么时候不该硬塞进一句 CASE。</strong><br>1. 源表不是同一张：曝光在点击流、支付在订单表，先各自聚合到同一粒度（人×日），再 JOIN，不要在超大明细上硬 CASE 两张表的字段。<br>2. 粒度不同：订单级 GMV 和用户级转化，先把订单收到用户日，再条件聚合；不要在订单行上 <code>COUNT(DISTINCT user)</code> 的同时还 <code>AVG(用户维上的 lifetime 值)</code>——那是粒度崩溃。<br>3. 互斥条件没设计好：<code>is_new</code> 和 <code>is_old</code> 必须穷尽且不交。漏掉「首单当天既新又老」或「无法判断」会双计或丢计。用 <code>CASE WHEN … THEN 'new' WHEN … THEN 'old' ELSE 'unknown' END</code> 先分箱，再条件聚合，unknown 进门禁。</p>
+<p><strong>和 PIVOT、GROUPING SETS 的边界。</strong> 行转列（渠道变列）本质也是条件聚合：<code>SUM(CASE WHEN channel='信息流' THEN gmv END)</code>。PIVOT 是这层语法糖，列名要预先知道。GROUPING SETS / ROLLUP 出的是<strong>多粒度小计行</strong>（每天一行、每月一行），不是同一行上的多列；要小计用 GROUPING SETS，要宽表用条件聚合。不要用 UNION ALL 三段 GROUP BY 去模拟三列宽表。</p>
+<p>收尾：面试官要听「一次扫描 + CASE/FILTER 切列 + 人数用 DISTINCT CASE + 转化率分子分母同源」。能主动说 WHERE 扔行、新老客用当时状态、SUM(1) 不是人数，这题就过了。</p>
+                </div>
+            </section>
+
+            <section class="section">
+                <h2 class="section-title">
+                    <span class="section-icon">&#x1F50D;</span>
+                    关键词
+                </h2>
+                <div class="keyword-row"><span class="keyword-chip">条件聚合</span><span class="keyword-chip">CASE WHEN</span><span class="keyword-chip">FILTER</span><span class="keyword-chip">一次扫描</span><span class="keyword-chip">COUNT DISTINCT</span><span class="keyword-chip">WHERE 扔行</span></div>
+            </section>
+
+            <section class="section">
+                <h2 class="section-title">
+                    <span class="section-icon">&#x1F4AD;</span>
+                    面试官可能的追问
+                </h2>
+                <div class="followups">
+                    <div class="followup-item">
+            <h4>追问 1：COUNT(DISTINCT CASE WHEN is_pay=1 THEN user_id END) 和先 WHERE is_pay=1 再 COUNT(DISTINCT user_id) 差在哪？NULL 怎么办？</h4>
+            <div class="followup-answer"><p>单独只要支付人数，WHERE 再聚合更干净，优化器也好下推。但你同时还要下单人数、新客 GMV，WHERE 会把未支付、老客扔掉，其他列全没了。所以多列并存时必须 CASE 留行。COUNT(DISTINCT CASE WHEN … THEN user_id END) 在条件为假时表达式是 NULL，COUNT 跳过 NULL，不会把这些人算进去。千万别写 <code>COUNT(DISTINCT CASE WHEN is_pay=1 THEN user_id ELSE 0 END)</code>——所有未支付都会去重到一个 0，支付人数被 +1。CASE 的 ELSE 让它保持 NULL。用户 id 本身为 NULL 时 DISTINCT 也不计，先在明细层用门禁挡住。</p></div>
+        </div>
+<div class="followup-item">
+            <h4>追问 2：新客定义是「首单后 7 天」。用用户维当前的 is_new，和按下单日算，差在哪？跨天的人怎么切？</h4>
+            <div class="followup-answer"><p>用户维当前 is_new 是型变属性：今天他已经是老客，回刷 6 天前的订单会把当时的新客单记到老客列，新客 GMV 被偷走。必须用下单当时：<code>order.dt</code> 与该用户 <code>first_order_dt</code> 的间隔是否 &lt; 7 天。跨天：首单在 6 日 23 点、第二单 7 日 1 点，自然日口径下 7 日已经是第 2 天，是否仍算新客取决于说明书写的是自然日差还是满 168 小时。面试选一个、写进口径，禁止现场用 <code>datediff</code> 和 <code>hours_between</code> 混着用。时区跟业务日走，和留存那题同一条高压线。</p></div>
+        </div>
+<div class="followup-item">
+            <h4>追问 3：引擎没有 FILTER / PIVOT，要按渠道出宽表，渠道还在持续新增，怎么办？GROUPING SETS 能替代吗？</h4>
+            <div class="followup-answer"><p>没有 FILTER 就用 CASE WHEN，语义一样。渠道集合稳定（信息流/品牌/自然）时，宽表列写死，CASE 或 PIVOT 都行。渠道天天新增时不要宽表——列数漂，下游报表炸。改成长表：<code>GROUP BY dt, channel</code>，BI 再透视。GROUPING SETS 替代不了宽表：它多出来的是小计行（全部渠道一行），不是多出来的列。真要「分渠道列 + 一行合计列」，条件聚合出各渠道列，再加一列 <code>SUM(gmv)</code> 当合计，合计不是 GROUPING SETS 的 rollup 行。面试说清「宽表=切列，SETS=切粒度」。</p></div>
+        </div>
+                </div>
+            </section>
+
+            <section class="section pitfalls-section">
+                <h2 class="section-title">
+                    <span class="section-icon">&#x26A0;&#xFE0F;</span>
+                    常见踩坑
+                </h2>
+                <div class="pitfalls">
+                    <ul class="pitfall-list"><li>用三个子查询分别算新客/老客/支付，再按日期 JOIN，空日变 NULL、口径微差就对不齐</li><li>WHERE is_new=1 之后再聚合，老客行被扔掉，同一句再也出不了老客列和全体转化</li><li>SUM(CASE WHEN is_pay THEN 1 ELSE 0 END) 当支付人数，一人多单膨胀</li><li>COUNT(DISTINCT CASE WHEN … THEN user_id ELSE 0 END)，未命中全部折叠到 0，人数 +1</li><li>CASE 不写 ELSE，整列全不匹配时 SUM 得到 NULL，看板显示空而不是 0</li><li>拿用户维当前 is_new 回刷历史订单，时点错了，新老客趋势反号</li><li>新/老条件不互斥不穷尽，同一单双计或掉进无人认领</li></ul>
+                </div>
+            </section>
+
+            <section class="section anchor-section">
+                <h2 class="section-title">
+                    <span class="section-icon">&#x1F9E0;</span>
+                    记忆锚点
+                </h2>
+                <blockquote class="anchor-quote">同一批行、同一粒度要出多列指标：一次扫描，用 CASE/FILTER 把条件折进列；WHERE 是扔行，不是切列。</blockquote>
+            </section>
+        </article>
+    </main>
+
+    <footer class="site-footer">
+        <div class="container">
+            <p>每日面试问答 &mdash; 用结构化口述，把「知道名词」练成「答得出深度」</p>
+            <p class="footer-meta">基于 <a href="https://github.com/czh55/daily_meet_question">daily_meet_question</a> · Cursor Automations 自动生成</p>
+        </div>
+    </footer>
+</body>
+</html>

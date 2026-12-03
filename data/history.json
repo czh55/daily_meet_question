@@ -544,5 +544,11 @@
     "slug": "biz-ltv-cac-payback",
     "title": "用户 LTV 怎么算？拿历史累计消费当生命周期价值、再和 CAC 比，哪里会骗人？",
     "category": "业务分析"
+  },
+  {
+    "date": "2026-12-03",
+    "slug": "sql-conditional-aggregation",
+    "title": "新客 GMV、老客 GMV、支付转化要一次算出来，SQL 怎么写？条件聚合和多次子查询怎么选？",
+    "category": "SQL"
   }
 ]
