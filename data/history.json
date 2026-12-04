@@ -550,5 +550,11 @@
     "slug": "sql-conditional-aggregation",
     "title": "新客 GMV、老客 GMV、支付转化要一次算出来，SQL 怎么写？条件聚合和多次子查询怎么选？",
     "category": "SQL"
+  },
+  {
+    "date": "2026-12-04",
+    "slug": "dw-factless-fact-table",
+    "title": "没有金额、没有件数的事实表有什么用？出勤、促销覆盖、是否曝光怎么建模？",
+    "category": "数仓建模"
   }
 ]
