@@ -556,5 +556,11 @@
     "slug": "dw-factless-fact-table",
     "title": "没有金额、没有件数的事实表有什么用？出勤、促销覆盖、是否曝光怎么建模？",
     "category": "数仓建模"
+  },
+  {
+    "date": "2026-12-05",
+    "slug": "metric-repeat-purchase-rate",
+    "title": "复购率怎么定义？分母是谁、窗口怎么切，和留存、频次、回购有什么区别？",
+    "category": "指标体系"
   }
 ]

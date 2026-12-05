@@ -15,7 +15,7 @@
             <a href="index.html" class="logo">
                 <span class="logo-icon">&#x25C7;</span>
             </a>
-            <span class="header-date">2026-12-04</span>
+            <span class="header-date">2026-12-05</span>
         </div>
     </header>
 
@@ -27,14 +27,14 @@
 
         <div class="today-problem">
             <div class="today-label">&#x1F4C5; 今日推荐</div>
-            <h2><a href="archive/2026-12-04.html">#93 没有金额、没有件数的事实表有什么用？出勤、促销覆盖、是否曝光怎么建模？</a></h2>
+            <h2><a href="archive/2026-12-05.html">#94 复购率怎么定义？分母是谁、窗口怎么切，和留存、频次、回购有什么区别？</a></h2>
             <div class="today-meta">
-                <span class="problem-type tag-dw">数仓建模</span>
+                <span class="problem-type tag-metric">指标体系</span>
                 <span class="problem-difficulty difficulty-medium">中等</span>
             </div>
             <p style="margin-top:12px; color:var(--text-secondary); font-size:0.9rem;">
-                考察候选人会不会把「事实表必须有可加金额」当成教条。要讲清无事实的事实表：一行记录的是「在这个粒度上这个关系成立了」，度量可以没有；出勤、选课、促销覆盖、是否曝光都靠它。只会说「加一列 amount=1」或把覆盖条件拍进维表，这题就浅了。...
-                <a href="archive/2026-12-04.html">[查看完整讲解]</a>
+                考察候选人会不会把「复购率」当成一个大家都懂的分数，还是能先锁分母、窗口和成功态。要讲清期内≥2单、队列N日回购、金额复购贡献三套公式，以及它和留存、人均单数、LTV不是一回事。只会报一个百分比、拿全部注册用户做分母，或大促拉新后改分母「只看老客」让数字好看，这题就浅了。...
+                <a href="archive/2026-12-05.html">[查看完整讲解]</a>
             </p>
         </div>
 
@@ -42,6 +42,12 @@
             <h2>&#x1F4DA; 往期归档</h2>
             <div class="archive-grid">
                 <div class="archive-item">
+            <a href="archive/2026-12-04.html">
+                <div class="archive-date">2026-12-04</div>
+                <div class="archive-title">没有金额、没有件数的事实表有什么用？出勤、促销覆盖、是否曝光怎么建模？</div>
+                <span class="archive-type problem-type tag-dw">数仓建模</span>
+            </a>
+        </div><div class="archive-item">
             <a href="archive/2026-12-03.html">
                 <div class="archive-date">2026-12-03</div>
                 <div class="archive-title">新客 GMV、老客 GMV、支付转化要一次算出来，SQL 怎么写？条件聚合和多次子查询怎么选？</div>
@@ -626,6 +632,14 @@
             </ul>
         </div><div class="type-card">
             <div class="type-card-header">
+                <span class="problem-type tag-metric">指标体系</span>
+                <span class="type-count">9 题</span>
+            </div>
+            <ul class="type-problem-list">
+                <li><a href="archive/2026-12-05.html">复购率怎么定义？分母是谁、窗口怎么切，和留存、频次、回购有什么区别？</a><span class="type-item-date">2026-12-05</span></li><li><a href="archive/2026-11-28.html">人均 GMV 涨了、总 GMV 没涨，算变好吗？人均指标怎么定义、异常用户怎么处理？</a><span class="type-item-date">2026-11-28</span></li><li><a href="archive/2026-11-21.html">GMV 按下单、支付还是成交算？退款怎么冲减，指标说明书怎么写？</a><span class="type-item-date">2026-11-21</span></li><li><a href="archive/2026-11-14.html">GMV 可以按天、按部门 SUM，转化率和库存为什么不行？可加、半可加、不可加指标怎么汇总？</a><span class="type-item-date">2026-11-14</span></li><li><a href="archive/2026-11-08.html">同一指标三个看板三个数，你怎么治理口径？语义层 / 指标平台解决什么问题？</a><span class="type-item-date">2026-11-08</span></li><li><a href="archive/2026-10-26.html">什么是北极星指标？怎么和虚荣指标、护栏指标一起用？</a><span class="type-item-date">2026-10-26</span></li><li><a href="archive/2026-10-10.html">同比和环比怎么定义？用 SQL 怎么算、口径上有哪些坑？</a><span class="type-item-date">2026-10-10</span></li><li><a href="archive/2026-09-25.html">DAU/MAU 如何定义？有哪些坑？</a><span class="type-item-date">2026-09-25</span></li><li><a href="archive/2026-09-08.html">如果让你从零搭一套产品指标体系，你会怎么设计？</a><span class="type-item-date">2026-09-08</span></li>
+            </ul>
+        </div><div class="type-card">
+            <div class="type-card-header">
                 <span class="problem-type tag-behavior">行为面试</span>
                 <span class="type-count">9 题</span>
             </div>
@@ -639,14 +653,6 @@
             </div>
             <ul class="type-problem-list">
                 <li><a href="archive/2026-12-01.html">实验只对进入某页面的用户生效，没曝光的人能不能从分析里扔掉？ITT 和触发分析怎么做？</a><span class="type-item-date">2026-12-01</span></li><li><a href="archive/2026-11-24.html">用户之间会互相影响时，按人随机的 A/B 还准吗？SUTVA 和溢出效应你会怎么处理？</a><span class="type-item-date">2026-11-24</span></li><li><a href="archive/2026-11-17.html">上线实验前为什么要做 AA 检验？AA 显著了说明什么、你怎么处理？</a><span class="type-item-date">2026-11-17</span></li><li><a href="archive/2026-11-10.html">实验指标很噪、样本量不够，你会怎么做方差缩减？CUPED 原理和适用条件是什么？</a><span class="type-item-date">2026-11-10</span></li><li><a href="archive/2026-10-27.html">A/B 实验为什么不能天天偷看显著性？新奇效应和残留效应怎么处理？</a><span class="type-item-date">2026-10-27</span></li><li><a href="archive/2026-10-13.html">A/B 实验里什么是 SRM？发现分流比例和设计不一致，你会怎么排查？</a><span class="type-item-date">2026-10-13</span></li><li><a href="archive/2026-09-27.html">A/B 实验样本量怎么估算？</a><span class="type-item-date">2026-09-27</span></li><li><a href="archive/2026-09-09.html">A/B 实验的基本原理是什么？如何判断实验是否显著？</a><span class="type-item-date">2026-09-09</span></li>
-            </ul>
-        </div><div class="type-card">
-            <div class="type-card-header">
-                <span class="problem-type tag-metric">指标体系</span>
-                <span class="type-count">8 题</span>
-            </div>
-            <ul class="type-problem-list">
-                <li><a href="archive/2026-11-28.html">人均 GMV 涨了、总 GMV 没涨，算变好吗？人均指标怎么定义、异常用户怎么处理？</a><span class="type-item-date">2026-11-28</span></li><li><a href="archive/2026-11-21.html">GMV 按下单、支付还是成交算？退款怎么冲减，指标说明书怎么写？</a><span class="type-item-date">2026-11-21</span></li><li><a href="archive/2026-11-14.html">GMV 可以按天、按部门 SUM，转化率和库存为什么不行？可加、半可加、不可加指标怎么汇总？</a><span class="type-item-date">2026-11-14</span></li><li><a href="archive/2026-11-08.html">同一指标三个看板三个数，你怎么治理口径？语义层 / 指标平台解决什么问题？</a><span class="type-item-date">2026-11-08</span></li><li><a href="archive/2026-10-26.html">什么是北极星指标？怎么和虚荣指标、护栏指标一起用？</a><span class="type-item-date">2026-10-26</span></li><li><a href="archive/2026-10-10.html">同比和环比怎么定义？用 SQL 怎么算、口径上有哪些坑？</a><span class="type-item-date">2026-10-10</span></li><li><a href="archive/2026-09-25.html">DAU/MAU 如何定义？有哪些坑？</a><span class="type-item-date">2026-09-25</span></li><li><a href="archive/2026-09-08.html">如果让你从零搭一套产品指标体系，你会怎么设计？</a><span class="type-item-date">2026-09-08</span></li>
             </ul>
         </div><div class="type-card">
             <div class="type-card-header">

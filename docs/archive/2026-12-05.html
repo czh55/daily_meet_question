@@ -1,0 +1,184 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>复购率怎么定义？分母是谁、窗口怎么切，和留存、频次、回购有什么区别？ | 每日面试问答</title>
+    <link rel="stylesheet" href="../style.css">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&family=Noto+Sans+SC:wght@400;500;600;700&display=swap" rel="stylesheet">
+</head>
+<body>
+    <header class="site-header">
+        <div class="container">
+            <a href="../index.html" class="logo">
+                <span class="logo-icon">&#x25C7;</span>
+            </a>
+            <span class="header-date">2026-12-05</span>
+        </div>
+    </header>
+
+    <main class="container">
+        <article class="problem-card">
+            <header class="problem-header">
+                <div class="problem-meta">
+                    <span class="problem-id">#94</span>
+                    <span class="problem-type tag-metric">指标体系</span>
+                    <span class="problem-difficulty difficulty-medium">中等</span>
+                </div>
+                <h1 class="problem-title">复购率怎么定义？分母是谁、窗口怎么切，和留存、频次、回购有什么区别？</h1>
+                <div class="topic-row"><span class="topic-chip">复购率</span><span class="topic-chip">回购窗口</span><span class="topic-chip">分母对齐</span><span class="topic-chip">队列复购</span><span class="topic-chip">购买频次</span></div>
+            </header>
+
+            <section class="section">
+                <h2 class="section-title">
+                    <span class="section-icon">&#x1F3AF;</span>
+                    考察意图
+                </h2>
+                <div class="problem-description">
+                    <p>考察候选人会不会把「复购率」当成一个大家都懂的分数，还是能先锁分母、窗口和成功态。要讲清期内≥2单、队列N日回购、金额复购贡献三套公式，以及它和留存、人均单数、LTV不是一回事。只会报一个百分比、拿全部注册用户做分母，或大促拉新后改分母「只看老客」让数字好看，这题就浅了。</p>
+                </div>
+            </section>
+
+            <section class="section">
+                <h2 class="section-title">
+                    <span class="section-icon">&#x1F4D0;</span>
+                    回答框架
+                </h2>
+                <div class="framework-box">
+                    <ol class="answer-framework"><li>先钉本质：复购是比率，等于「有购买资格的人里，又买了的比例」；写不出分子、分母、窗口，就不要报这个数。</li><li>拆三套口径：期内≥2单人数占比、队列N日回购、金额来自第2单及以后的贡献。名字都叫复购，公式完全不同。</li><li>锁分母：期内付款用户、某日/某周首单新客、历史累计买家，三种集合不能混着做环比。</li><li>对照边界：留存看回访、频次看人均单数、LTV看贡献利润；复购回答的是「买过的人还买不买」。</li><li>收口：涨跌先拆新客占比和窗口长度；说明书写死成功态、同日第二单、退款，禁止为了好看改分母。</li></ol>
+                </div>
+            </section>
+
+            <section class="section highlight-box">
+                <h2 class="section-title">
+                    <span class="section-icon">&#x1F4AC;</span>
+                    参考答案（口述版）
+                </h2>
+                <div class="answer-body">
+                    <p>一句话：复购率是「有购买资格的人里，又买了的比例」。它是比率，不是第三种独立指标。先锁分母和窗口，再解释涨跌；分母用全体注册或全体活跃，这个数会被没买过的人砸穿。</p>
+<p><strong>先把会混的三套公式钉死，面试分开讲。</strong></p>
+<ul><li><strong>期内重复购买率（period repeat rate）</strong>：窗口内至少下过 2 单的人数 / 窗口内至少下过 1 单的人数。问的是「这段时间的买家里，有多少人买了两次以上」。自然月、自然周常用这套，报表好做，但会被窗口长度和拉新结构牵着走。</li><li><strong>队列 N 日回购（cohort repurchase）</strong>：D 日完成首单（或任意一单）的人里，有多少人在 (D, D+N] 内又买了一次。问的是「同一批买家，N 天内还回来买吗」。评估活动、新客质量、产品改动，应该用这套，不要用整体期内率。</li><li><strong>金额复购贡献</strong>：窗口内第 2 单及以后的 GMV / 窗口内总 GMV。问的是「钱有多少来自回头客」，和人数率经常反向——少数人贡献大量回购金额。</li></ul>
+<p>三套不能互相替代，更不能一个中文名三套公式做环比。</p>
+<p>口述期内口径：</p>
+<pre><code>-- 自然月：付款成功用户里，≥2 单的占比
+-- 一行一单，成功态先锁支付成功
+SELECT
+  date_trunc('month', pay_dt) AS month,
+  COUNT(DISTINCT user_id) AS buyers,
+  COUNT(DISTINCT CASE WHEN cnt &gt;= 2 THEN user_id END) AS repeat_buyers,
+  COUNT(DISTINCT CASE WHEN cnt &gt;= 2 THEN user_id END)
+    * 1.0 / NULLIF(COUNT(DISTINCT user_id), 0) AS repeat_rate
+FROM (
+  SELECT user_id, pay_dt, COUNT(*) AS cnt
+  FROM dwd_pay_txn
+  WHERE pay_dt &gt;= DATE '2026-11-01' AND pay_dt &lt; DATE '2026-12-01'
+    AND pay_status = 'success'
+  GROUP BY 1, 2
+) t
+GROUP BY 1;</code></pre>
+<p>上面这句其实错在「按天再按月」——用户跨天多单会被折成「天次数」。正确是窗口内按人计单：</p>
+<pre><code>SELECT
+  COUNT(*) AS buyers,
+  COUNT(CASE WHEN order_cnt &gt;= 2 THEN 1 END) AS repeat_buyers,
+  COUNT(CASE WHEN order_cnt &gt;= 2 THEN 1 END) * 1.0
+    / NULLIF(COUNT(*), 0) AS repeat_rate
+FROM (
+  SELECT user_id, COUNT(*) AS order_cnt
+  FROM dwd_pay_txn
+  WHERE pay_dt &gt;= DATE '2026-11-01' AND pay_dt &lt; DATE '2026-12-01'
+    AND pay_status = 'success'
+  GROUP BY 1
+) t;</code></pre>
+<p>人数率的分母是<strong>窗口内买家</strong>，不是 DAU，不是注册用户。</p>
+<p>队列 N 日回购（评估新客/活动必须用这个）：</p>
+<pre><code>-- D 日首单用户，在接下来 30 天内是否再次支付成功
+WITH first_pay AS (
+  SELECT user_id, MIN(pay_dt) AS d0
+  FROM dwd_pay_txn
+  WHERE pay_status = 'success'
+  GROUP BY 1
+)
+SELECT
+  f.d0,
+  COUNT(*) AS new_buyers,
+  COUNT(DISTINCT CASE
+    WHEN p.pay_dt &gt; f.d0
+     AND p.pay_dt &lt;= f.d0 + INTERVAL '30' DAY
+    THEN f.user_id END) AS d30_repurchase,
+  COUNT(DISTINCT CASE
+    WHEN p.pay_dt &gt; f.d0
+     AND p.pay_dt &lt;= f.d0 + INTERVAL '30' DAY
+    THEN f.user_id END) * 1.0 / COUNT(*) AS d30_repurchase_rate
+FROM first_pay f
+LEFT JOIN dwd_pay_txn p
+  ON p.user_id = f.user_id
+ AND p.pay_status = 'success'
+WHERE f.d0 &gt;= DATE '2026-11-01' AND f.d0 &lt; DATE '2026-12-01'
+GROUP BY 1;</code></pre>
+<p>分子用 <code>pay_dt &gt; d0</code>，同一天第二单是否算回购，说明书必须单写一条，不能靠 SQL 默认。</p>
+<p><strong>和相邻指标划界，这是加分点。</strong><br>- <strong>留存</strong>：分母是活跃/新增用户，分子是之后还活跃。人可以回访却不买，也可以几乎不打开但被召回下一单。留存掉、复购稳，可能是浏览体验差、交易还在；复购掉、留存稳，可能是价格/供给/转化问题。禁止拿次日留存冒充次日复购。<br>- <strong>购买频次 / 人均单数</strong>：窗口内订单数 / 买家数。频次是强度，复购率是「有没有第二次」。人均从 1.05 升到 1.08，复购人数率可能几乎不动——头部多买了几单。两个都报。<br>- <strong>回购间隔</strong>：第二次购买距第一次的天数分布（p50/p90）。复购率是窗口内有没有发生，间隔是发生得有多快。窗口短于间隔中位数，率会被人为压低。<br>- <strong>LTV / 老客 GMV</strong>：看贡献利润或金额结构，不回答「有多少人回头」。金额复购贡献高、人数复购率低，是大客回购，不是大众复购。</p>
+<p><strong>涨跌先拆结构，不要先改口径。</strong><br>期内复购率对<strong>新客占比</strong>极敏感：大促灌进大量只有一单的新客，分母膨胀、分子暂时跟不上，整体率必掉。这是构成效应，不是老客变差。拆法：<br>1. 新客队列的 N 日回购（这批人自己的曲线）；<br>2. 老客在本窗的期内复购；<br>3. 新客人数占比。<br>老客稳住、新客队列曲线不差，整体率掉是拉新结构。这时<strong>禁止</strong>把分母改成「只含老客」让数字回血——那叫换指标。正确是三行一起报。</p>
+<p><strong>窗口和成功态是说明书，不是实现细节。</strong><br>- 自然月 vs 滚动 30 日：自然月长短不一（28～31）、月末和月初不可比；滚动 30 日平滑，但和财务月对不上。对内看趋势用滚动，对财报用自然月，两套并存要起不同名字。<br>- 窗口必须长过品类的购买周期：生鲜 7 日有意义，大家电 30 日几乎全是 0，要用 90/180 日队列。<br>- 成功态跟 GMV 那题对齐：下单、支付、成交、是否扣退款。用下单会把取消算进去；退款后还算二次购买会虚高。常见口径：支付成功且观察窗结束时未全额退。<br>- 同日第二单、拆单、子母单：电商一次结算拆成两笔，人数率会被抬高。说明书要写「同一支付会话 / 同一揽收日算一次」还是「一笔订单算一次」。</p>
+<p>收尾：面试官要听「复购是有资格的人里又买了 → 期内人数率、队列 N 日、金额贡献三套分开 → 分母不是 DAU → 涨跌先拆新客结构，不准改分母美化」。能主动把留存和频次划出去，这题就过了。</p>
+                </div>
+            </section>
+
+            <section class="section">
+                <h2 class="section-title">
+                    <span class="section-icon">&#x1F50D;</span>
+                    关键词
+                </h2>
+                <div class="keyword-row"><span class="keyword-chip">复购率</span><span class="keyword-chip">回购窗口</span><span class="keyword-chip">分母对齐</span><span class="keyword-chip">队列复购</span><span class="keyword-chip">购买频次</span><span class="keyword-chip">新客结构</span></div>
+            </section>
+
+            <section class="section">
+                <h2 class="section-title">
+                    <span class="section-icon">&#x1F4AD;</span>
+                    面试官可能的追问
+                </h2>
+                <div class="followups">
+                    <div class="followup-item">
+            <h4>追问 1：大促拉来一波只买一单的新客，整体复购率掉了，算变差吗？能不能改分母只看老客？</h4>
+            <div class="followup-answer"><p>先当结构效应，不要当产品事故。拆三行：老客期内复购、新客队列 30 日回购、新客人数占比。老客稳住、新客队列不差于历史同期活动，整体率掉是分母被一单新客灌肥，评价活动看这批新客的 N 日回购和次月贡献，不看大盘复购率是否创新低。分母不要改成「只含老客」——数字会立刻回血，历史对比作废，等于换了一套指标还沿用旧名字。老客复购可以单独做一条「老客复购率」，标题必须带「老客」，和整体率并存，不能偷偷替换。</p></div>
+        </div>
+<div class="followup-item">
+            <h4>追问 2：同日第二单算复购吗？未支付、全额退款怎么处理？自然月和滚动 30 日怎么选？</h4>
+            <div class="followup-answer"><p>同日第二单默认<strong>不要</strong>算队列回购——太容易被拆单、补运费、改规格污染；期内≥2 单要不要算，取决于你问的是「有没有回头」还是「有没有多买」。说明书必须写死，SQL 用支付会话或订单组去重，而不是裸 COUNT(*)。未支付不算购买；全额退款从分子分母一起拿掉，只退部分可按净额进金额贡献、人数仍算买过。自然月对齐财务和 OKR，滚动 30 日对齐产品趋势和实验窗；两套都要就起两个名字（月复购率 / 近 30 日复购率），禁止这个月用自然月下个月用滚动还做环比。窗口短于品类购买间隔中位数，率会被窗口本身压低，不是需求没了。</p></div>
+        </div>
+<div class="followup-item">
+            <h4>追问 3：复购人数率、复购金额占比、人均单数、次月留存，看板放哪几个？怎么避免四个数一起决策？</h4>
+            <div class="followup-answer"><p>默认三件套：① 新客队列 30 日回购（质量）；② 期内复购人数率（结构，配新客占比一起看）；③ 回购金额占比或老客 GMV（贡献）。人均单数是强度，放附录，不和人数率抢结论——头部多买几单会抬频次、不抬人数率。次月留存是回访，和复购并列当护栏，不互相替代。决策规则预先写：活动复盘看队列回购；大盘健康看人数率+新客占比；财务看金额贡献。禁止四个绿了一个红就开会——先问这个红的是哪一套公式。比率不可加：各部门复购率不能 AVG，公司级必须回到明细按同一分母重算。</p></div>
+        </div>
+                </div>
+            </section>
+
+            <section class="section pitfalls-section">
+                <h2 class="section-title">
+                    <span class="section-icon">&#x26A0;&#xFE0F;</span>
+                    常见踩坑
+                </h2>
+                <div class="pitfalls">
+                    <ul class="pitfall-list"><li>分母用全部注册或全部 DAU，没买过的人把复购率砸穿，活动一拉新环比全乱</li><li>期内≥2 单、队列 N 日回购、金额贡献共用一个「复购率」名字做环比</li><li>把次日留存当成次日复购，或把人均单数当成复购人数率</li><li>大促结构下跌后把分母改成只含老客，数字回血、口径偷换</li><li>同日拆单、子母单、运费补差被计成第二次购买</li><li>未支付或已全额退款的单仍进分子，复购被虚高</li><li>把各天/各部门复购率平均当整体复购率，比率不可加必须回明细重算</li><li>窗口短于购买周期（大家电用 7 日复购），率接近 0 却据此判产品失败</li></ul>
+                </div>
+            </section>
+
+            <section class="section anchor-section">
+                <h2 class="section-title">
+                    <span class="section-icon">&#x1F9E0;</span>
+                    记忆锚点
+                </h2>
+                <blockquote class="anchor-quote">复购是「有购买资格的人里又买了的比例」：先锁分母和窗口，三套公式分开报；涨跌先拆新客结构，不准改分母让数字好看。</blockquote>
+            </section>
+        </article>
+    </main>
+
+    <footer class="site-footer">
+        <div class="container">
+            <p>每日面试问答 &mdash; 用结构化口述，把「知道名词」练成「答得出深度」</p>
+            <p class="footer-meta">基于 <a href="https://github.com/czh55/daily_meet_question">daily_meet_question</a> · Cursor Automations 自动生成</p>
+        </div>
+    </footer>
+</body>
+</html>
