@@ -1,0 +1,186 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>同一订单在仓里出现两行，你怎么查？主键不唯一、增量写双了，质量规则怎么做？ | 每日面试问答</title>
+    <link rel="stylesheet" href="../style.css">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&family=Noto+Sans+SC:wght@400;500;600;700&display=swap" rel="stylesheet">
+</head>
+<body>
+    <header class="site-header">
+        <div class="container">
+            <a href="../index.html" class="logo">
+                <span class="logo-icon">&#x25C7;</span>
+            </a>
+            <span class="header-date">2026-12-06</span>
+        </div>
+    </header>
+
+    <main class="container">
+        <article class="problem-card">
+            <header class="problem-header">
+                <div class="problem-meta">
+                    <span class="problem-id">#95</span>
+                    <span class="problem-type tag-dq">数据质量</span>
+                    <span class="problem-difficulty difficulty-medium">中等</span>
+                </div>
+                <h1 class="problem-title">同一订单在仓里出现两行，你怎么查？主键不唯一、增量写双了，质量规则怎么做？</h1>
+                <div class="topic-row"><span class="topic-chip">唯一性</span><span class="topic-chip">主键重复</span><span class="topic-chip">业务键</span><span class="topic-chip">粒度</span><span class="topic-chip">去重门禁</span></div>
+            </header>
+
+            <section class="section">
+                <h2 class="section-title">
+                    <span class="section-icon">&#x1F3AF;</span>
+                    考察意图
+                </h2>
+                <div class="problem-description">
+                    <p>考察候选人会不会把「唯一性」当成质量契约，而不是一句「查一下主键」。要能说清查的是约定粒度上的业务键、怎么把重复分型（重跑双写 / CDC 多版本 / 粒度写错 / 源就双），以及门禁该阻断还是告警。只会 COUNT 和 COUNT DISTINCT 对自增 id、或在 ADS 里 DISTINCT 糊过去，这题就浅了。</p>
+                </div>
+            </section>
+
+            <section class="section">
+                <h2 class="section-title">
+                    <span class="section-icon">&#x1F4D0;</span>
+                    回答框架
+                </h2>
+                <div class="framework-box">
+                    <ol class="answer-framework"><li>先钉契约：唯一性是「在这个粒度上，这个业务键最多一行」，不是表上有一列叫 id。</li><li>检测：按业务键 GROUP BY HAVING COUNT&gt;1，输出样本键和被双计的金额，禁止只报一个重复率。</li><li>分型：完全相同的双写、同一键多版本、粒度比键细、源系统就双，四类修法完全不同。</li><li>门禁：当前态/快照表重复即阻断；版本表的唯一键要带 LSN/version；自增 id 永远唯一不算过关。</li><li>收口：写路径用覆盖或 MERGE（幂等那题）；已经脏了先隔离再按规则留一行，禁止下游悄悄 DISTINCT。</li></ol>
+                </div>
+            </section>
+
+            <section class="section highlight-box">
+                <h2 class="section-title">
+                    <span class="section-icon">&#x1F4AC;</span>
+                    参考答案（口述版）
+                </h2>
+                <div class="answer-body">
+                    <p>一句话：唯一性看的是业务键在约定粒度上是不是一行。自增 id 永远唯一，不能当质量过关。同一订单两行，先分型再门禁：重跑双写、CDC 多版本、粒度写错、源就双，四种修法不一样。禁止在 ADS 里 DISTINCT 把事故藏掉。</p>
+<p><strong>先把「有主键」和「唯一性过关」拆开。</strong> 数仓表几乎都有 <code>id</code>、<code>uuid</code>、文件行号。这些键按构造就是唯一的，<code>COUNT(*) = COUNT(DISTINCT id)</code> 永远绿灯，订单被写了两遍你看不见。质量契约要写的是业务键 + 粒度，例如：<br>- 支付快照：<code>(order_id)</code> 在 <code>dt=当天</code> 的当前态里唯一<br>- 订单明细：<code>(order_id, sku_id)</code> 唯一，不是 <code>order_id</code><br>- CDC 历史：<code>(order_id, lsn)</code> 或 <code>(order_id, updated_at, op)</code> 唯一，<code>order_id</code> 本来就不唯一<br>写不出这句，就不要叫主键检查。</p>
+<p><strong>怎么查，不要只报一个比率。</strong></p>
+<pre><code>-- 错：对代理键做唯一性，构造上永远通过
+SELECT COUNT(*) = COUNT(DISTINCT pay_sk) AS pk_ok
+FROM fct_pay_d
+WHERE dt = DATE '2026-12-06';
+
+-- 对：业务键 + 约定粒度；多出来的行才是事故体积
+SELECT
+  COUNT(*) AS rows,
+  COUNT(DISTINCT order_id) AS distinct_keys,
+  COUNT(*) - COUNT(DISTINCT order_id) AS extra_rows,
+  SUM(pay_amt) AS gmv_if_sum_raw
+FROM fct_pay_d
+WHERE dt = DATE '2026-12-06';
+
+-- 必须打样本：哪些键、差几行、金额被放大多少
+SELECT
+  order_id,
+  COUNT(*) AS cnt,
+  COUNT(DISTINCT pay_amt) AS amt_variants,
+  COUNT(DISTINCT pay_status) AS status_variants,
+  SUM(pay_amt) AS amt_if_sum,
+  MAX(pay_amt) AS amt_if_keep_one
+FROM fct_pay_d
+WHERE dt = DATE '2026-12-06'
+GROUP BY 1
+HAVING COUNT(*) &gt; 1
+ORDER BY cnt DESC, amt_if_sum DESC
+LIMIT 50;</code></pre>
+<p><code>extra_rows</code> 是重复次数，<code>amt_if_sum - 去重后金额</code> 才是看板会被抬高多少。只报「重复率 0.3%」补不了数，也定不了该不该熔断。</p>
+<p><strong>四类重复，面试分开讲。</strong><br>1. <strong>完全相同的双写</strong>：所有业务字段一样，只是文件里两行。典型原因：增量 <code>INSERT INTO</code> 重跑、分区覆盖写成 append、Kafka 至少一次 sink 没按 event_id 去重。修法在写路径：<code>INSERT OVERWRITE</code> 分区或按键 MERGE，和幂等写入那题是同一条高压线。质量侧当阻断：当前态不该有克隆行。<br>2. <strong>同一键多版本</strong>：<code>order_id</code> 相同，<code>pay_status</code> / <code>pay_amt</code> / <code>updated_at</code> 不同。典型原因：CDC 变更流被当成快照落地，历史版本和当前版本躺在同一张「当前态」表。这不是「去重留任意一行」，是 <strong>按版本留最新</strong>（<code>ROW_NUMBER() OVER (PARTITION BY order_id ORDER BY updated_at DESC, lsn DESC)</code>）。表若本应是历史拉链，唯一键就要带版本，别用当前态规则去告警。<br>3. <strong>粒度写错</strong>：你宣布主键是 <code>order_id</code>，表其实是订单×SKU。每一单多货就「重复」。这不是数据坏了，是契约写错。修法：改唯一键为复合键，或先聚合到订单粒度再进这张表。门禁用错键会天天红，最后被人关掉。<br>4. <strong>源就双</strong>：商户重复提单、前端连点、支付回调两次，源库就有两笔。仓里「重复」是保真。ODS 保留，DWD 按业务规则合并（同一支付会话、同一幂等键），并反推源系统修。不要在 ODS 悄悄删，对账会对不上。</p>
+<p>口诀：先看两行是不是同一版；再看键是不是粒度；再看源有没有这两行。不要一上来 DISTINCT。</p>
+<p><strong>门禁怎么设，和体积、分布漂移拆开。</strong><br>- 行数没崩、Schema 没变、空值率正常，照样可以唯一性炸了——SUM 会被抬高，人数 COUNT DISTINCT 还可能看起来正常。<br>- <strong>阻断</strong>：当前态事实的业务键 <code>extra_rows &gt; 0</code>，或重复行金额占比超阈值（核心支付表常常是 0 容忍）。失败则分区不发布。<br>- <strong>告警</strong>：探索表、明确允许的多值明细（尚未改复合键的过渡期）。<br>- <strong>版本表</strong>：唯一性检查 <code>(biz_key, version)</code>，不要拿 <code>biz_key</code> 去阻断 CDC 历史表。<br>规则必须输出样本键，和孤儿那题同一要求：只报「重复 1200 行」无法补数。</p>
+<p><strong>已经脏了怎么收，不要在报表层私了。</strong></p>
+<pre><code>-- 当前态：按业务时间留最新一行，输掉的进隔离表当证据
+INSERT OVERWRITE TABLE fct_pay_d_quarantine PARTITION (dt='2026-12-06')
+SELECT * FROM (
+  SELECT
+    t.*,
+    ROW_NUMBER() OVER (
+      PARTITION BY order_id
+      ORDER BY updated_at DESC, load_time DESC, pay_sk DESC
+    ) AS rn
+  FROM fct_pay_d_staging t
+  WHERE dt = DATE '2026-12-06'
+) s
+WHERE rn &gt; 1;
+
+INSERT OVERWRITE TABLE fct_pay_d PARTITION (dt='2026-12-06')
+SELECT * FROM (
+  SELECT
+    t.*,
+    ROW_NUMBER() OVER (
+      PARTITION BY order_id
+      ORDER BY updated_at DESC, load_time DESC, pay_sk DESC
+    ) AS rn
+  FROM fct_pay_d_staging t
+  WHERE dt = DATE '2026-12-06'
+) s
+WHERE rn = 1;
+-- 写出后再跑唯一性门禁，通过才切 latest</code></pre>
+<p>高压线：<br>- 排序键必须稳定且写进说明书；只 <code>ORDER BY 1</code> 或随机留一行，金额会对不齐。<br>- 输掉的行进 quarantine，不要 DROP。第二天才能回答「你留的是哪一版」。<br>- ADS / 看板禁止 <code>SELECT DISTINCT order_id, gmv</code> 当修复——粒度一歪 GMV 被去重没了，或同一单两行金额不同时 DISTINCT 去不掉。<br>- 修完必须重跑门禁，和熔断那题同一收口。</p>
+<p><strong>和相邻题划界。</strong><br>- <strong>幂等写入 (#27)</strong>：讲的是写的时候别造重复。本题讲已经进仓了怎么发现、怎么定级、怎么挡下游。幂等是预防，唯一性门禁是检测。两套都要。<br>- <strong>SQL 去重 (#53)</strong>：DISTINCT / GROUP BY / ROW_NUMBER 是手法。本题先问「该不该去、留下哪一行、去完要不要报警」。<br>- <strong>对账 (#37)</strong>：源和仓主键差集，回答「少了谁、多了谁」。唯一性是仓内同一键是不是一行。仓内双写时，对账金额可能碰巧和对上（源一笔、仓两行但你用了 COUNT DISTINCT），所以对账过 ≠ 唯一性过。<br>- <strong>门禁 (#74)</strong>：唯一性是阻断规则的一种；本题把这条规则的键、分型和样本讲透。</p>
+<p>口述案例：支付 DWD 任务绿、行数 +0.4%、GMV +8%。唯一性门禁打出 3 万个 <code>order_id</code> 各两行，金额字段完全相同。查 Spark 写出是 <code>saveAsTable</code> append，昨天失败重试把分区写了两次。动作：隔离该分区、改成 overwrite、重跑门禁、按去重后金额对账。如果只在看板 <code>COUNT(DISTINCT order_id)</code>，人数对、钱错，会当成「客单价异常」去吵业务。</p>
+<p>收尾：面试官要听「唯一性=业务键×粒度 → 样本+金额影响 → 四类分型 → 当前态阻断、版本表带版本键 → 隔离后按稳定序留一行，禁止下游 DISTINCT」。能主动说自增 id 检查等于没查，这题就过了。</p>
+                </div>
+            </section>
+
+            <section class="section">
+                <h2 class="section-title">
+                    <span class="section-icon">&#x1F50D;</span>
+                    关键词
+                </h2>
+                <div class="keyword-row"><span class="keyword-chip">唯一性</span><span class="keyword-chip">业务键</span><span class="keyword-chip">粒度</span><span class="keyword-chip">重复分型</span><span class="keyword-chip">ROW_NUMBER</span><span class="keyword-chip">隔离分区</span></div>
+            </section>
+
+            <section class="section">
+                <h2 class="section-title">
+                    <span class="section-icon">&#x1F4AD;</span>
+                    面试官可能的追问
+                </h2>
+                <div class="followups">
+                    <div class="followup-item">
+            <h4>追问 1：表上的代理键 / uuid 是唯一的，业务键 order_id 有重复，算唯一性过关吗？COUNT(*) = COUNT(DISTINCT pk) 为什么不够？</h4>
+            <div class="followup-answer"><p>不过关。代理键唯一只说明「行被编了号」，不说明业务过程没被双计。质量契约盯的是消费侧会拿去 SUM / JOIN 的那个键。COUNT(*) = COUNT(DISTINCT pay_sk) 在自增、uuid、雪花 id 上几乎恒真，是假绿灯。要用业务键；复合粒度用复合键。NULL 键还要单独拦：SQL 里 GROUP BY 把多个 NULL 收成一组，COUNT(DISTINCT order_id) 不计 NULL，一边多行一边少计，比率会骗人。主键可空本身就该阻断。</p></div>
+        </div>
+<div class="followup-item">
+            <h4>追问 2：CDC 明细里同一个 order_id 有 insert/update/delete 多行，唯一性规则会不会天天炸？当前态和历史表分别怎么设键？</h4>
+            <div class="followup-answer"><p>会，如果你拿当前态规则去套变更流。CDC / 拉链 / 多事件明细的唯一键必须带版本：<code>(order_id, lsn)</code>、<code>(order_id, event_time, op)</code> 或拉链的 <code>(order_id, start_dt)</code>。当前态表（每天一行一单）才要求 <code>order_id</code> 唯一；它应该是变更流按版本折叠后的结果，折叠用 MERGE 或 ROW_NUMBER 留最新，删改要用 op=delete 真删或打失效，不能把历史行和当前行并存还叫快照。门禁拆两条：历史表查版本键重复，当前态查业务键重复。混用只会把规则关掉。</p></div>
+        </div>
+<div class="followup-item">
+            <h4>追问 3：10 亿行日分区，每天 GROUP BY 主键做精确去重太贵，怎么做门禁？近似唯一性能当阻断吗？</h4>
+            <div class="followup-answer"><p>精确检查可以不下沉到全量明细每天一次。分层：① 写入侧分区内按键排序或分桶，重复在同分区局部就能发现，比全局 shuffle 便宜；② 门禁先做「分区级 COUNT vs COUNT DISTINCT」或 HyperLogLog 近似，偏差超过阈值再对嫌疑分区跑精确 HAVING；③ 核心金额表仍要定期精确（至少日级，可用抽样键 + 全量 checksum 双保险）。近似不能单独当阻断：HLL 在极低重复率下误差可能把 0.01% 重复吃掉，而这 0.01% 往往是钱。实践：近似做预警和抽样，精确做发布闸门；发布闸门可以对分区、不必对历史全表。</p></div>
+        </div>
+                </div>
+            </section>
+
+            <section class="section pitfalls-section">
+                <h2 class="section-title">
+                    <span class="section-icon">&#x26A0;&#xFE0F;</span>
+                    常见踩坑
+                </h2>
+                <div class="pitfalls">
+                    <ul class="pitfall-list"><li>对自增 id / uuid 做 COUNT DISTINCT，构造上永远通过，订单双写看不见</li><li>只报重复率，不打样本键、不估被 SUM 放大的金额，无法定级也无法补数</li><li>把 CDC 多版本、拉链历史当成当前态重复，规则天天红最后被关掉</li><li>主键写成 order_id，表却是订单×SKU，粒度错了当数据事故去 DISTINCT</li><li>在 ADS / 看板 SELECT DISTINCT 当修复，金额不同的两行去不掉，或把明细粒度去崩</li><li>ROW_NUMBER 不写稳定排序键，每次重跑留下不同版本，对账漂移</li><li>发现重复直接 AVG 两行金额或随便留一行，不进隔离表、不修写路径，明天还来</li><li>对账用 COUNT DISTINCT 过了就宣布没问题，仓内双写被人数口径藏掉</li></ul>
+                </div>
+            </section>
+
+            <section class="section anchor-section">
+                <h2 class="section-title">
+                    <span class="section-icon">&#x1F9E0;</span>
+                    记忆锚点
+                </h2>
+                <blockquote class="anchor-quote">唯一性看业务键在约定粒度上是不是一行，自增 id 永远唯一不算过关；重复先分型，当前态阻断，禁止下游悄悄 DISTINCT。</blockquote>
+            </section>
+        </article>
+    </main>
+
+    <footer class="site-footer">
+        <div class="container">
+            <p>每日面试问答 &mdash; 用结构化口述，把「知道名词」练成「答得出深度」</p>
+            <p class="footer-meta">基于 <a href="https://github.com/czh55/daily_meet_question">daily_meet_question</a> · Cursor Automations 自动生成</p>
+        </div>
+    </footer>
+</body>
+</html>

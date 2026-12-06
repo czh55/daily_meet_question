@@ -562,5 +562,11 @@
     "slug": "metric-repeat-purchase-rate",
     "title": "复购率怎么定义？分母是谁、窗口怎么切，和留存、频次、回购有什么区别？",
     "category": "指标体系"
+  },
+  {
+    "date": "2026-12-06",
+    "slug": "dq-uniqueness-duplicate-key",
+    "title": "同一订单在仓里出现两行，你怎么查？主键不唯一、增量写双了，质量规则怎么做？",
+    "category": "数据质量"
   }
 ]
