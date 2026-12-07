@@ -4617,5 +4617,62 @@
       "隔离分区"
     ],
     "anchor": "唯一性看业务键在约定粒度上是不是一行，自增 id 永远唯一不算过关；重复先分型，当前态阻断，禁止下游悄悄 DISTINCT。"
+  },
+  {
+    "id": 96,
+    "slug": "spark-driver-executor-oom-memory",
+    "title": "Spark 作业 OOM 了，怎么判断是 Driver 还是 Executor？统一内存里 execution 和 storage 怎么抢？",
+    "category": "大数据计算",
+    "difficulty": "中等",
+    "topics": [
+      "Spark",
+      "Driver OOM",
+      "Executor OOM",
+      "统一内存",
+      "spill"
+    ],
+    "ready": true,
+    "intent": "考察候选人会不会把「Spark OOM」当成一句「内存不够、把 executor 加大」。要能先认人（Driver 还是 Executor）、再认区（堆内 execution / storage、堆外 overhead），并说清 collect、广播、超大分区、cache 各自对应哪一种死法。只会背 spark.executor.memory、或把 Driver 堆和 Executor 堆混成一块，这题就浅了。",
+    "framework": [
+      "先认人：看哪颗 JVM 死了——提交端 Driver 日志 / Application 直接挂，还是 Spark UI 里某个 task 失败、executor lost。",
+      "Driver 典型死因：collect / toPandas、广播超阈值、列几百万文件、巨大 query plan 或累加器。",
+      "Executor 典型死因：单分区过大、Shuffle 缓冲、Join/explode 膨胀、cache 占满后 execution 没处 spill。",
+      "统一内存：spark.memory.fraction 里 storage 可驱逐、execution 可 spill；堆外 memoryOverhead 是另一笔账，不是 executor.memory 的一部分。",
+      "收口：先缩小数据（过滤、分区、别 collect），再调内存；加堆是最后一刀，不是第一反应。"
+    ],
+    "answer": "一句话：Spark OOM 先认人，再认区。Driver 和 Executor 是两颗 JVM，堆不共用；Executor 堆里还要再拆 execution（算）和 storage（cache）。没认人就加 spark.executor.memory，经常加错那一颗，或者加对了堆、堆外 overhead 照样炸。\n\n**先认人，不要对着报错空想。**\n- **Driver 挂**：Application 在提交后不久或某个 action 收口时直接 FAILED，Spark UI 整个应用没了或根本打不开；YARN / K8s 里挂的是 AM / driver pod。日志关键字：`java.lang.OutOfMemoryError` 出现在 driver 标准错误、`spark-submit` 客户端、或 `ApplicationMaster`。\n- **Executor 挂**：作业还在，Spark UI 能打开，某个 Stage 一堆 Failed Tasks，看到 `ExecutorLostFailure`、`Container killed by YARN for exceeding memory limits`、task 的 stderr 里 OOM。重试几次后 job 才失败。\n- **第三种常被误叫 OOM**：YARN/K8s 按物理内存杀容器（exceeding memory limits），堆内其实没抛 OOMError。这是 **memoryOverhead / 堆外** 不够，不是 `spark.executor.memory` 字面值太小。\n\n口诀：UI 还在、task 红 → Executor；整个应用没了、collect 那一行爆 → Driver；容器被系统杀掉、堆内日志干净 → overhead。\n\n**Driver 为什么会 OOM，面试按事故半径说。** Driver 只该调度、收小结果、发广播。常见越权：\n1. **`collect` / `toPandas` / `take` 过大 / `show` 很大。** 全表被拉回 Driver 堆。修法：`take(n)`、`limit` 后写表再抽样、近似（`approx_count_distinct`、`sample`）。禁止「先 collect 再在 Python 里算」。\n2. **广播太大。** `broadcast(df)` 或 AQE 改 BHJ 后，维表副本先在 Driver 物化再发给每个 executor。Driver 堆 < 广播副本，Driver 先死；发出去后每个 executor 再各持一份，Executor 后死。阈值仍受 `spark.sql.autoBroadcastJoinThreshold` 和 Driver/executor 内存一起约束。\n3. **列文件 / 列分区。** 小文件那题的 Driver 侧：列出几百万 path，Driver 元数据先撑爆。修法：控文件数、分区裁剪、别对全表 `input_file_name` 再 collect。\n4. **巨大计划或累加器。** 几千个动态分区插入、深度嵌套的 union、把大结构塞进累加器。表现为任务还没跑、Driver 在分析计划阶段就挂。\n\nDriver 内存旋钮是 `spark.driver.memory` 和 `spark.driver.memoryOverhead`，**加 executor 内存救不了 Driver**。\n\n**Executor 为什么会 OOM。** 真正干活的堆在这里，统一内存（Unified Memory）从 Spark 1.6 起把 execution 和 storage 放在同一块 `spark.memory.fraction`（默认约 0.6 的堆）里互相借：\n- **Execution**：Shuffle 缓冲、Sort、Hash 聚合、Join 哈希表。不够就 **spill 到磁盘**；spill 不动或单条记录大过分区，才 OOM。\n- **Storage**：`cache` / `persist` 的缓存块。内存紧时 **可以被驱逐**（除非 `MEMORY_ONLY` 且你假设永不驱逐——它还是会被挤）。\n- **剩下约 0.4**：用户对象、内部元数据、反序列化后的行。`spark.memory.fraction` 调太高，这块被挤没，反序列化也能 OOM。\n\n典型死法：\n1. **单分区过大。** 200 个分区里 1 个热 key 占了 80% 数据，那个 task 的 execution 装不下、spill 也救不了单条超大记录。和 Shuffle / 倾斜那题同一根因，内存只是表象。\n2. **Join / explode 膨胀。** 一行炸成十万行，execution 哈希表按膨胀后算。\n3. **cache 把 execution 挤没。** 大表 `MEMORY_ONLY` 占满 fraction，后面的 Join 没借款、又 spill 不赢。改 `MEMORY_AND_DISK`，用完 `unpersist`，一次性扫描不要 cache（checkpoint 那题）。\n4. **堆外不够。** Netty 网络缓冲、off-heap、JNI、Python worker 不走 `spark.executor.memory`。YARN 看到 RSS 超 `memory + overhead` 直接杀。默认 overhead 大约 max(384MB, 10%)，20g 堆配 2g 堆外经常偏紧。\n\n口述配置，别背一个数：\n```\nspark.driver.memory                    2g~4g   -- 调度端，不是算端\nspark.driver.memoryOverhead            512m+\nspark.executor.memory                  按核数和分区估，不是越大越好\nspark.executor.memoryOverhead          至少 10%~20%，Shuffle 重再加\nspark.memory.fraction                  0.6     -- 太高挤用户对象\nspark.memory.storageFraction           0.5     -- 仅初始担保，统一内存下可互相借\nspark.sql.shuffle.partitions           按数据量，单 task 目标几十到一两百 MB\n```\n\n单 task 内存粗估：`executor.memory × fraction / 每 executor 的 cores`。4g、fraction 0.6、4 核，每个 task 大约只能安心用几百 MB execution。分区 2GB 必炸，这时候该 `repartition` / AQE 拆分区，不是把 4g 改 8g 假装热 key 消失。\n\n**和相邻题划界。**\n- **Shuffle / 倾斜 (#9)**：讲 Shuffle 税和热点 key。本题讲税交不起时，死的是哪颗 JVM、哪一块堆。\n- **cache / persist (#82)**：讲血缘和档位。本题讲 cache 在统一内存里怎么跟 execution 抢，抢输了谁被驱逐、谁 OOM。\n- **AQE (#75)**：合并过细分区能减少调度，但合并过大又把单 task 送进 Executor OOM。advisory 调到 512MB 要同时看每核 execution。\n- **小文件 (#46)**：文件列表打爆的是 **Driver**；单文件极大、不可切分打爆的是 **Executor** 扫输入。一个表可以两种病一起得。\n- **广播 Join (#36)**：小表走 BHJ 省 Shuffle，但副本要过 Driver、再进每个 executor 的 execution/storage。维表 800MB、Driver 2g、executor 4g×广播多表，Driver 先死。\n\n口述案例：支付 DWD join 城市维。作业跑到最后一个 Stage 全绿，`toPandas()` 把 3000 万行拉回 notebook，Driver 8g 爆掉——这是 Driver。另一例：Stage 3 有 1 个 task 跑 40 分钟后 `ExecutorLostFailure`，UI 上该分区 Shuffle Read 12GB、其余 80MB——这是 Executor + 倾斜，加 `spark.executor.memory` 只会让那一个 task 多撑一会儿。第三例：executor.memory=16g，YARN 杀容器，堆内从未抛 OOM，日志写 exceeding memory limits——补 `memoryOverhead`，不是再加堆。\n\n收尾：面试官要听「OOM 先认 Driver 还是 Executor → 再认堆内 execution/storage 还是堆外 overhead → Driver 禁 collect、Executor 控分区和 cache、overhead 单独留 → 加内存是最后一刀」。能主动说 YARN 杀容器 ≠ Java OOM，这题就过了。",
+    "followups": [
+      {
+        "q": "spark.executor.memory、memoryOverhead、off-heap、spark.memory.fraction 各管哪一块？YARN 杀容器时你加哪一个？",
+        "a": "executor.memory 是 JVM 堆，给 unified memory（execution+storage）和用户对象。memoryOverhead 是堆外预留：Netty、线程栈、JNI，YARN/K8s 的容器上限 ≈ memory + overhead。off-heap（spark.memory.offHeap.enabled）是把一部分 Tungsten 页放到堆外，要额外加 overhead 或显式 offHeap.size，不能只开开关。fraction 是堆里切给统一内存的比例，调它改变的是「能 cache / 能 shuffle」和「用户对象」的相对份额，不增加容器总内存。YARN 报 exceeding memory limits、堆内没有 OOMError：先加 overhead 或关掉错误的 off-heap，不要把 16g 堆改 32g 却仍留 10% overhead——RSS 照样超。反过来，纯 Java OOMError 在 task stderr：加堆或减分区，加 overhead 没用。"
+      },
+      {
+        "q": "大表 cache 之后下一个 Join OOM，是 cache 没生效还是生效过头？MEMORY_ONLY 和 MEMORY_AND_DISK 在统一内存里有什么差别？",
+        "a": "多半是生效过头：storage 把 fraction 占满，Join 的 execution 借不到、spill 磁盘又慢或单记录 spill 不动，表现为 cache 很香、下一个 Stage 直接 Executor OOM。统一内存下 storage 和 execution 可互相借；execution 优先，cache 块该被驱逐。MEMORY_ONLY 被驱逐后只能重算血缘，重算如果比 Join 还重，你会看成「又算又炸」。MEMORY_AND_DISK 驱逐时落盘，execution 能借到内存，这是默认该用的档。一次性大表不要 cache（#82）；必须 cache 就只留后面真的复用的窄列，用完 unpersist。看 UI 的 Storage 页：缓存占比顶满、Executor 的 Spill 为 0 却 OOM，就是没挤出 execution。"
+      },
+      {
+        "q": "notebook 里必须看样本，怎样安全拿到 Driver 上？广播 2GB 维表为什么 Driver 和 Executor 可能接连挂？",
+        "a": "样本用 `limit` / `take` / `sample` 之后再 collect，或直接 `write` 成一张抽样表。`df.limit(100).toPandas()` 仍然可能很贵——limit 不保证不扫全表，前面要有过滤或分区裁剪。`foreach` 把行打到日志，不要 collect 全集。广播路径：Driver 先 collect 出副本（Driver 堆要装得下），再按 executor 数发送（每个 executor 再装一份）。2GB 维表、Driver 4g，Driver 先 OOM；Driver 侥幸过了，10 个 executor 各 4g 再叠自己的 execution，BHJ 构建哈希表时 Executor OOM。修法：维表先过滤、降列、确认阈值，超大维不要广播，走 SMJ 或分桶；多表广播要算「副本之和」不是「最大一张」。"
+      }
+    ],
+    "pitfalls": [
+      "不认人就加 spark.executor.memory：Driver collect 炸了却在加 executor 堆",
+      "把 YARN/K8s exceeding memory limits 当成 Java OOMError，只加堆不加 overhead",
+      "对全表 collect / toPandas，把数仓当本地 pandas",
+      "以为 cache 的 MEMORY_ONLY 永不驱逐，占满 unified memory 后 Join 直接 OOM",
+      "单分区热 key 靠把堆从 4g 改 16g 硬扛，不拆分区、不加盐",
+      "spark.memory.fraction 调到 0.9，用户对象和反序列化没有余量，换一种 OOM",
+      "广播维表只看 autoBroadcastJoinThreshold，不算 Driver 堆和「executor 数 × 副本」",
+      "把 Driver 的 spark.driver.memory 和 executor.memory 配成同一个值交差，调度端和计算端需求差一个数量级"
+    ],
+    "keywords": [
+      "Driver OOM",
+      "Executor OOM",
+      "统一内存",
+      "execution vs storage",
+      "memoryOverhead",
+      "spill"
+    ],
+    "anchor": "OOM 先认人再认区：Driver 禁把大结果拉回来，Executor 控分区和 cache 跟 execution 抢堆，YARN 杀容器先看 overhead 不是再加堆。"
   }
 ]

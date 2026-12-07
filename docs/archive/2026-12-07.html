@@ -1,0 +1,138 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Spark 作业 OOM 了，怎么判断是 Driver 还是 Executor？统一内存里 execution 和 storage 怎么抢？ | 每日面试问答</title>
+    <link rel="stylesheet" href="../style.css">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&family=Noto+Sans+SC:wght@400;500;600;700&display=swap" rel="stylesheet">
+</head>
+<body>
+    <header class="site-header">
+        <div class="container">
+            <a href="../index.html" class="logo">
+                <span class="logo-icon">&#x25C7;</span>
+            </a>
+            <span class="header-date">2026-12-07</span>
+        </div>
+    </header>
+
+    <main class="container">
+        <article class="problem-card">
+            <header class="problem-header">
+                <div class="problem-meta">
+                    <span class="problem-id">#96</span>
+                    <span class="problem-type tag-bigdata">大数据计算</span>
+                    <span class="problem-difficulty difficulty-medium">中等</span>
+                </div>
+                <h1 class="problem-title">Spark 作业 OOM 了，怎么判断是 Driver 还是 Executor？统一内存里 execution 和 storage 怎么抢？</h1>
+                <div class="topic-row"><span class="topic-chip">Spark</span><span class="topic-chip">Driver OOM</span><span class="topic-chip">Executor OOM</span><span class="topic-chip">统一内存</span><span class="topic-chip">spill</span></div>
+            </header>
+
+            <section class="section">
+                <h2 class="section-title">
+                    <span class="section-icon">&#x1F3AF;</span>
+                    考察意图
+                </h2>
+                <div class="problem-description">
+                    <p>考察候选人会不会把「Spark OOM」当成一句「内存不够、把 executor 加大」。要能先认人（Driver 还是 Executor）、再认区（堆内 execution / storage、堆外 overhead），并说清 collect、广播、超大分区、cache 各自对应哪一种死法。只会背 spark.executor.memory、或把 Driver 堆和 Executor 堆混成一块，这题就浅了。</p>
+                </div>
+            </section>
+
+            <section class="section">
+                <h2 class="section-title">
+                    <span class="section-icon">&#x1F4D0;</span>
+                    回答框架
+                </h2>
+                <div class="framework-box">
+                    <ol class="answer-framework"><li>先认人：看哪颗 JVM 死了——提交端 Driver 日志 / Application 直接挂，还是 Spark UI 里某个 task 失败、executor lost。</li><li>Driver 典型死因：collect / toPandas、广播超阈值、列几百万文件、巨大 query plan 或累加器。</li><li>Executor 典型死因：单分区过大、Shuffle 缓冲、Join/explode 膨胀、cache 占满后 execution 没处 spill。</li><li>统一内存：spark.memory.fraction 里 storage 可驱逐、execution 可 spill；堆外 memoryOverhead 是另一笔账，不是 executor.memory 的一部分。</li><li>收口：先缩小数据（过滤、分区、别 collect），再调内存；加堆是最后一刀，不是第一反应。</li></ol>
+                </div>
+            </section>
+
+            <section class="section highlight-box">
+                <h2 class="section-title">
+                    <span class="section-icon">&#x1F4AC;</span>
+                    参考答案（口述版）
+                </h2>
+                <div class="answer-body">
+                    <p>一句话：Spark OOM 先认人，再认区。Driver 和 Executor 是两颗 JVM，堆不共用；Executor 堆里还要再拆 execution（算）和 storage（cache）。没认人就加 spark.executor.memory，经常加错那一颗，或者加对了堆、堆外 overhead 照样炸。</p>
+<p><strong>先认人，不要对着报错空想。</strong><br>- <strong>Driver 挂</strong>：Application 在提交后不久或某个 action 收口时直接 FAILED，Spark UI 整个应用没了或根本打不开；YARN / K8s 里挂的是 AM / driver pod。日志关键字：<code>java.lang.OutOfMemoryError</code> 出现在 driver 标准错误、<code>spark-submit</code> 客户端、或 <code>ApplicationMaster</code>。<br>- <strong>Executor 挂</strong>：作业还在，Spark UI 能打开，某个 Stage 一堆 Failed Tasks，看到 <code>ExecutorLostFailure</code>、<code>Container killed by YARN for exceeding memory limits</code>、task 的 stderr 里 OOM。重试几次后 job 才失败。<br>- <strong>第三种常被误叫 OOM</strong>：YARN/K8s 按物理内存杀容器（exceeding memory limits），堆内其实没抛 OOMError。这是 <strong>memoryOverhead / 堆外</strong> 不够，不是 <code>spark.executor.memory</code> 字面值太小。</p>
+<p>口诀：UI 还在、task 红 → Executor；整个应用没了、collect 那一行爆 → Driver；容器被系统杀掉、堆内日志干净 → overhead。</p>
+<p><strong>Driver 为什么会 OOM，面试按事故半径说。</strong> Driver 只该调度、收小结果、发广播。常见越权：<br>1. <strong><code>collect</code> / <code>toPandas</code> / <code>take</code> 过大 / <code>show</code> 很大。</strong> 全表被拉回 Driver 堆。修法：<code>take(n)</code>、<code>limit</code> 后写表再抽样、近似（<code>approx_count_distinct</code>、<code>sample</code>）。禁止「先 collect 再在 Python 里算」。<br>2. <strong>广播太大。</strong> <code>broadcast(df)</code> 或 AQE 改 BHJ 后，维表副本先在 Driver 物化再发给每个 executor。Driver 堆 &lt; 广播副本，Driver 先死；发出去后每个 executor 再各持一份，Executor 后死。阈值仍受 <code>spark.sql.autoBroadcastJoinThreshold</code> 和 Driver/executor 内存一起约束。<br>3. <strong>列文件 / 列分区。</strong> 小文件那题的 Driver 侧：列出几百万 path，Driver 元数据先撑爆。修法：控文件数、分区裁剪、别对全表 <code>input_file_name</code> 再 collect。<br>4. <strong>巨大计划或累加器。</strong> 几千个动态分区插入、深度嵌套的 union、把大结构塞进累加器。表现为任务还没跑、Driver 在分析计划阶段就挂。</p>
+<p>Driver 内存旋钮是 <code>spark.driver.memory</code> 和 <code>spark.driver.memoryOverhead</code>，<strong>加 executor 内存救不了 Driver</strong>。</p>
+<p><strong>Executor 为什么会 OOM。</strong> 真正干活的堆在这里，统一内存（Unified Memory）从 Spark 1.6 起把 execution 和 storage 放在同一块 <code>spark.memory.fraction</code>（默认约 0.6 的堆）里互相借：<br>- <strong>Execution</strong>：Shuffle 缓冲、Sort、Hash 聚合、Join 哈希表。不够就 <strong>spill 到磁盘</strong>；spill 不动或单条记录大过分区，才 OOM。<br>- <strong>Storage</strong>：<code>cache</code> / <code>persist</code> 的缓存块。内存紧时 <strong>可以被驱逐</strong>（除非 <code>MEMORY_ONLY</code> 且你假设永不驱逐——它还是会被挤）。<br>- <strong>剩下约 0.4</strong>：用户对象、内部元数据、反序列化后的行。<code>spark.memory.fraction</code> 调太高，这块被挤没，反序列化也能 OOM。</p>
+<p>典型死法：<br>1. <strong>单分区过大。</strong> 200 个分区里 1 个热 key 占了 80% 数据，那个 task 的 execution 装不下、spill 也救不了单条超大记录。和 Shuffle / 倾斜那题同一根因，内存只是表象。<br>2. <strong>Join / explode 膨胀。</strong> 一行炸成十万行，execution 哈希表按膨胀后算。<br>3. <strong>cache 把 execution 挤没。</strong> 大表 <code>MEMORY_ONLY</code> 占满 fraction，后面的 Join 没借款、又 spill 不赢。改 <code>MEMORY_AND_DISK</code>，用完 <code>unpersist</code>，一次性扫描不要 cache（checkpoint 那题）。<br>4. <strong>堆外不够。</strong> Netty 网络缓冲、off-heap、JNI、Python worker 不走 <code>spark.executor.memory</code>。YARN 看到 RSS 超 <code>memory + overhead</code> 直接杀。默认 overhead 大约 max(384MB, 10%)，20g 堆配 2g 堆外经常偏紧。</p>
+<p>口述配置，别背一个数：</p>
+<pre><code>spark.driver.memory                    2g~4g   -- 调度端，不是算端
+spark.driver.memoryOverhead            512m+
+spark.executor.memory                  按核数和分区估，不是越大越好
+spark.executor.memoryOverhead          至少 10%~20%，Shuffle 重再加
+spark.memory.fraction                  0.6     -- 太高挤用户对象
+spark.memory.storageFraction           0.5     -- 仅初始担保，统一内存下可互相借
+spark.sql.shuffle.partitions           按数据量，单 task 目标几十到一两百 MB</code></pre>
+<p>单 task 内存粗估：<code>executor.memory × fraction / 每 executor 的 cores</code>。4g、fraction 0.6、4 核，每个 task 大约只能安心用几百 MB execution。分区 2GB 必炸，这时候该 <code>repartition</code> / AQE 拆分区，不是把 4g 改 8g 假装热 key 消失。</p>
+<p><strong>和相邻题划界。</strong><br>- <strong>Shuffle / 倾斜 (#9)</strong>：讲 Shuffle 税和热点 key。本题讲税交不起时，死的是哪颗 JVM、哪一块堆。<br>- <strong>cache / persist (#82)</strong>：讲血缘和档位。本题讲 cache 在统一内存里怎么跟 execution 抢，抢输了谁被驱逐、谁 OOM。<br>- <strong>AQE (#75)</strong>：合并过细分区能减少调度，但合并过大又把单 task 送进 Executor OOM。advisory 调到 512MB 要同时看每核 execution。<br>- <strong>小文件 (#46)</strong>：文件列表打爆的是 <strong>Driver</strong>；单文件极大、不可切分打爆的是 <strong>Executor</strong> 扫输入。一个表可以两种病一起得。<br>- <strong>广播 Join (#36)</strong>：小表走 BHJ 省 Shuffle，但副本要过 Driver、再进每个 executor 的 execution/storage。维表 800MB、Driver 2g、executor 4g×广播多表，Driver 先死。</p>
+<p>口述案例：支付 DWD join 城市维。作业跑到最后一个 Stage 全绿，<code>toPandas()</code> 把 3000 万行拉回 notebook，Driver 8g 爆掉——这是 Driver。另一例：Stage 3 有 1 个 task 跑 40 分钟后 <code>ExecutorLostFailure</code>，UI 上该分区 Shuffle Read 12GB、其余 80MB——这是 Executor + 倾斜，加 <code>spark.executor.memory</code> 只会让那一个 task 多撑一会儿。第三例：executor.memory=16g，YARN 杀容器，堆内从未抛 OOM，日志写 exceeding memory limits——补 <code>memoryOverhead</code>，不是再加堆。</p>
+<p>收尾：面试官要听「OOM 先认 Driver 还是 Executor → 再认堆内 execution/storage 还是堆外 overhead → Driver 禁 collect、Executor 控分区和 cache、overhead 单独留 → 加内存是最后一刀」。能主动说 YARN 杀容器 ≠ Java OOM，这题就过了。</p>
+                </div>
+            </section>
+
+            <section class="section">
+                <h2 class="section-title">
+                    <span class="section-icon">&#x1F50D;</span>
+                    关键词
+                </h2>
+                <div class="keyword-row"><span class="keyword-chip">Driver OOM</span><span class="keyword-chip">Executor OOM</span><span class="keyword-chip">统一内存</span><span class="keyword-chip">execution vs storage</span><span class="keyword-chip">memoryOverhead</span><span class="keyword-chip">spill</span></div>
+            </section>
+
+            <section class="section">
+                <h2 class="section-title">
+                    <span class="section-icon">&#x1F4AD;</span>
+                    面试官可能的追问
+                </h2>
+                <div class="followups">
+                    <div class="followup-item">
+            <h4>追问 1：spark.executor.memory、memoryOverhead、off-heap、spark.memory.fraction 各管哪一块？YARN 杀容器时你加哪一个？</h4>
+            <div class="followup-answer"><p>executor.memory 是 JVM 堆，给 unified memory（execution+storage）和用户对象。memoryOverhead 是堆外预留：Netty、线程栈、JNI，YARN/K8s 的容器上限 ≈ memory + overhead。off-heap（spark.memory.offHeap.enabled）是把一部分 Tungsten 页放到堆外，要额外加 overhead 或显式 offHeap.size，不能只开开关。fraction 是堆里切给统一内存的比例，调它改变的是「能 cache / 能 shuffle」和「用户对象」的相对份额，不增加容器总内存。YARN 报 exceeding memory limits、堆内没有 OOMError：先加 overhead 或关掉错误的 off-heap，不要把 16g 堆改 32g 却仍留 10% overhead——RSS 照样超。反过来，纯 Java OOMError 在 task stderr：加堆或减分区，加 overhead 没用。</p></div>
+        </div>
+<div class="followup-item">
+            <h4>追问 2：大表 cache 之后下一个 Join OOM，是 cache 没生效还是生效过头？MEMORY_ONLY 和 MEMORY_AND_DISK 在统一内存里有什么差别？</h4>
+            <div class="followup-answer"><p>多半是生效过头：storage 把 fraction 占满，Join 的 execution 借不到、spill 磁盘又慢或单记录 spill 不动，表现为 cache 很香、下一个 Stage 直接 Executor OOM。统一内存下 storage 和 execution 可互相借；execution 优先，cache 块该被驱逐。MEMORY_ONLY 被驱逐后只能重算血缘，重算如果比 Join 还重，你会看成「又算又炸」。MEMORY_AND_DISK 驱逐时落盘，execution 能借到内存，这是默认该用的档。一次性大表不要 cache（#82）；必须 cache 就只留后面真的复用的窄列，用完 unpersist。看 UI 的 Storage 页：缓存占比顶满、Executor 的 Spill 为 0 却 OOM，就是没挤出 execution。</p></div>
+        </div>
+<div class="followup-item">
+            <h4>追问 3：notebook 里必须看样本，怎样安全拿到 Driver 上？广播 2GB 维表为什么 Driver 和 Executor 可能接连挂？</h4>
+            <div class="followup-answer"><p>样本用 <code>limit</code> / <code>take</code> / <code>sample</code> 之后再 collect，或直接 <code>write</code> 成一张抽样表。<code>df.limit(100).toPandas()</code> 仍然可能很贵——limit 不保证不扫全表，前面要有过滤或分区裁剪。<code>foreach</code> 把行打到日志，不要 collect 全集。广播路径：Driver 先 collect 出副本（Driver 堆要装得下），再按 executor 数发送（每个 executor 再装一份）。2GB 维表、Driver 4g，Driver 先 OOM；Driver 侥幸过了，10 个 executor 各 4g 再叠自己的 execution，BHJ 构建哈希表时 Executor OOM。修法：维表先过滤、降列、确认阈值，超大维不要广播，走 SMJ 或分桶；多表广播要算「副本之和」不是「最大一张」。</p></div>
+        </div>
+                </div>
+            </section>
+
+            <section class="section pitfalls-section">
+                <h2 class="section-title">
+                    <span class="section-icon">&#x26A0;&#xFE0F;</span>
+                    常见踩坑
+                </h2>
+                <div class="pitfalls">
+                    <ul class="pitfall-list"><li>不认人就加 spark.executor.memory：Driver collect 炸了却在加 executor 堆</li><li>把 YARN/K8s exceeding memory limits 当成 Java OOMError，只加堆不加 overhead</li><li>对全表 collect / toPandas，把数仓当本地 pandas</li><li>以为 cache 的 MEMORY_ONLY 永不驱逐，占满 unified memory 后 Join 直接 OOM</li><li>单分区热 key 靠把堆从 4g 改 16g 硬扛，不拆分区、不加盐</li><li>spark.memory.fraction 调到 0.9，用户对象和反序列化没有余量，换一种 OOM</li><li>广播维表只看 autoBroadcastJoinThreshold，不算 Driver 堆和「executor 数 × 副本」</li><li>把 Driver 的 spark.driver.memory 和 executor.memory 配成同一个值交差，调度端和计算端需求差一个数量级</li></ul>
+                </div>
+            </section>
+
+            <section class="section anchor-section">
+                <h2 class="section-title">
+                    <span class="section-icon">&#x1F9E0;</span>
+                    记忆锚点
+                </h2>
+                <blockquote class="anchor-quote">OOM 先认人再认区：Driver 禁把大结果拉回来，Executor 控分区和 cache 跟 execution 抢堆，YARN 杀容器先看 overhead 不是再加堆。</blockquote>
+            </section>
+        </article>
+    </main>
+
+    <footer class="site-footer">
+        <div class="container">
+            <p>每日面试问答 &mdash; 用结构化口述，把「知道名词」练成「答得出深度」</p>
+            <p class="footer-meta">基于 <a href="https://github.com/czh55/daily_meet_question">daily_meet_question</a> · Cursor Automations 自动生成</p>
+        </div>
+    </footer>
+</body>
+</html>

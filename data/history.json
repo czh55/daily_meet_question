@@ -568,5 +568,11 @@
     "slug": "dq-uniqueness-duplicate-key",
     "title": "同一订单在仓里出现两行，你怎么查？主键不唯一、增量写双了，质量规则怎么做？",
     "category": "数据质量"
+  },
+  {
+    "date": "2026-12-07",
+    "slug": "spark-driver-executor-oom-memory",
+    "title": "Spark 作业 OOM 了，怎么判断是 Driver 还是 Executor？统一内存里 execution 和 storage 怎么抢？",
+    "category": "大数据计算"
   }
 ]
