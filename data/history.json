@@ -574,5 +574,11 @@
     "slug": "spark-driver-executor-oom-memory",
     "title": "Spark 作业 OOM 了，怎么判断是 Driver 还是 Executor？统一内存里 execution 和 storage 怎么抢？",
     "category": "大数据计算"
+  },
+  {
+    "date": "2026-12-08",
+    "slug": "ab-multiple-testing-metrics-subgroups",
+    "title": "实验同时看了十个指标、又按人群切片，有一个显著就能上线吗？多重比较怎么控制？",
+    "category": "A/B实验"
   }
 ]

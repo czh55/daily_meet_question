@@ -1,0 +1,136 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>实验同时看了十个指标、又按人群切片，有一个显著就能上线吗？多重比较怎么控制？ | 每日面试问答</title>
+    <link rel="stylesheet" href="../style.css">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&family=Noto+Sans+SC:wght@400;500;600;700&display=swap" rel="stylesheet">
+</head>
+<body>
+    <header class="site-header">
+        <div class="container">
+            <a href="../index.html" class="logo">
+                <span class="logo-icon">&#x25C7;</span>
+            </a>
+            <span class="header-date">2026-12-08</span>
+        </div>
+    </header>
+
+    <main class="container">
+        <article class="problem-card">
+            <header class="problem-header">
+                <div class="problem-meta">
+                    <span class="problem-id">#97</span>
+                    <span class="problem-type tag-ab">A/B实验</span>
+                    <span class="problem-difficulty difficulty-medium">中等</span>
+                </div>
+                <h1 class="problem-title">实验同时看了十个指标、又按人群切片，有一个显著就能上线吗？多重比较怎么控制？</h1>
+                <div class="topic-row"><span class="topic-chip">多重比较</span><span class="topic-chip">FWER</span><span class="topic-chip">FDR</span><span class="topic-chip">预注册</span><span class="topic-chip">人群切片</span></div>
+            </header>
+
+            <section class="section">
+                <h2 class="section-title">
+                    <span class="section-icon">&#x1F3AF;</span>
+                    考察意图
+                </h2>
+                <div class="problem-description">
+                    <p>考察候选人会不会把「十个指标里蹦出一个 p&lt;0.05」当成上线证据。要讲清每次检验都在花 α、指标要分层预注册、Bonferroni/FDR 各保什么、人群切片和堆指标是同一类钓鱼。只会说「显著就能上」或给所有指标套 Bonferroni 把功效打死，这题就浅了。</p>
+                </div>
+            </section>
+
+            <section class="section">
+                <h2 class="section-title">
+                    <span class="section-icon">&#x1F4D0;</span>
+                    回答框架
+                </h2>
+                <div class="framework-box">
+                    <ol class="answer-framework"><li>先算账：k 次独立检验、全为真零时，至少一次显著的概率 ≈ 1−(1−α)^k，不是还等于 α。</li><li>指标分层：事先锁 1 个主指标、少数护栏、其余探索；上线决策只跟主指标和护栏走。</li><li>必须控族错误时：Bonferroni / Holm 控 FWER（全家不能错一次）；BH-FDR 控探索池的假发现比例。</li><li>人群切片同一套逻辑：先报整体；切片要预注册或独立验证，禁止整体不行就翻人群。</li><li>收口：预注册 &gt; 事后惩罚；惩罚保的是错误率，换的是功效。和时间上偷看是同一类多重比较。</li></ol>
+                </div>
+            </section>
+
+            <section class="section highlight-box">
+                <h2 class="section-title">
+                    <span class="section-icon">&#x1F4AC;</span>
+                    参考答案（口述版）
+                </h2>
+                <div class="answer-body">
+                    <p>一句话：十个指标里蹦出一个显著，先当假阳性，不应当成上线通行证。每次检验都在花 α；指标一多、切片一多，假阳性会按次数叠加。上线只跟实验前锁死的主指标和护栏走，其余显著只能当假设，拿去开下一轮确认实验。</p>
+<p><strong>先把概率算清楚，别靠直觉。</strong> 单次双侧检验、真零差、α=0.05，长期会有约 5% 次「显著」，这是第一类错误的定义。k 次近似独立的检验全为真零时：</p>
+<pre><code>P(至少一次假阳性) = 1 − (1−α)^k
+k=1  → 5%
+k=5  → ≈23%
+k=10 → ≈40%
+k=20 → ≈64%</code></pre>
+<p>期望假阳性个数 = k×α。盯 10 个指标，平均半个会「碰巧显著」；你事后专讲那一个，等于在 40% 的噪声里讲故事。这和 AA 那题「20 个指标里 2 个擦边」是同一笔账，只是 AA 用来体检平台，本题用来挡上线决策。</p>
+<p><strong>指标不是平等的，先分层再检验。</strong> 实验文档在看数据之前写死三层：<br>1. <strong>主指标（Primary / OEC）</strong>：通常 1 个，最多 2 个有明确业务权衡的。样本量、停实验、是否全量，只对它负责。支付转化、人均贡献利润、留存——选一个最能代表这次改动成功的。<br>2. <strong>护栏（Guardrail）</strong>：少数「不能明显变差」的底线，如崩溃率、投诉、核心漏斗、耗时。护栏显著变差可以一票否决，即使主指标涨了。护栏不是第二套主指标：方向事先写成「非劣 / 不降超过 δ」，不是「也要显著提升」。<br>3. <strong>探索指标（Exploratory）</strong>：过程指标、切片、次要漏斗。这里的显著只产生下一轮假设，不产生上线权。</p>
+<p>口述口令：主指标不显著 → 本轮不上，哪怕探索池里三个绿的；主指标显著、护栏没破 → 可以上；只有探索池绿 → 记一笔，开确认实验。禁止把探索指标事后提成主指标。</p>
+<p><strong>必须惩罚 p 值时，分清保的是哪一种错误。</strong><br>- <strong>FWER（Family-Wise Error Rate）</strong>：这一整族检验里「至少一次假阳性」的概率。决策族（主指标+护栏、或你事先声明「这 3 个里任意一个显著就上」）该控 FWER。最简单 <strong>Bonferroni</strong>：每个检验用 α/k。Holm 逐步法更不浪费功效，实操优先于朴素 Bonferroni。<br>- <strong>FDR（False Discovery Rate）</strong>：显著结果里假的比例。探索池、几十个人群切片用 <strong>Benjamini-Hochberg（BH）</strong>。你接受「显著清单里混进少量假的」，但比例受控，换回功效。<br>- <strong>不要全家 Bonferroni。</strong> 主指标已经单独锁死 α=0.05，再除以 30 个探索指标，主指标的功效被无辜杀掉，等于把 MDE 放大。惩罚的范围 = 你拿来做决策的那一族，不是报表上出现过的所有数字。</p>
+<p>和样本量那题连起来：多重比较是在花功效。k 个主指标并列决策，等效于每个都更难显著；要么事先只留 1 个主指标，要么把 MDE 按惩罚后的 α 重新算样本量，不要测完再补。</p>
+<p><strong>人群切片是同一类钓鱼，只是把 k 换成了「指标 × 人群」。</strong> 「整体不显著，新客 / 一线城市 / iOS / 高活显著」——这是面试里最高频的翻盘话术。10 个指标 × 6 个人群 = 60 次检验，α=0.05 时期望 3 个假绿，P(至少一个) &gt; 95%。规则：<br>1. <strong>先报整体 ITT</strong>（触发分析那题的默认）。整体是预注册的决策。<br>2. <strong>切片必须实验前写进文档</strong>：最多 2～3 个有机制的（新老、是否曾付费），并说明为什么处理会对他们不同。<br>3. <strong>看交互，不看「某一刀显著」。</strong> 正规说法是处理 × 分层的交互项，或预先分层的分层分析；不是把数据切 8 块、挑 p 最小的那块讲故事。<br>4. <strong>未预注册却好看的切片 = 假设。</strong> 要推全到「只有新客」，必须再开一轮：人群定义锁死、只在新客里随机（或新客层单独算功效）、主指标还是原来那个。禁止用本轮的事后切片当下一轮的全量范围。<br>5. <strong>HTE 工具（因果树、uplift）同样要样本外。</strong> 在本实验上长出的人群规则，拿到同一批数据上检验，还是多重比较；要 holdout 用户或下一轮实验。</p>
+<p><strong>和时间上的偷看是同一件事的两个轴。</strong> 偷看那题是「同一指标看很多天」；本题是「同一天看很多指标/人群」。两轴相乘更脏：每天刷新 10 个指标、再切 5 个人群，等价于上百次检验。预注册观察窗 + 预注册指标族，两道闸都要在。序贯检验 / always-valid p 值管时间轴，管不了你事后新加的「收藏数 × 新客」。</p>
+<p><strong>和邻近几题划界。</strong><br>- <strong>基础显著 (#7)</strong>：讲单次检验的 α。本题讲 k 次之后 α 不再是 α。<br>- <strong>偷看 (#55)</strong>：多重比较发生在时间上。本题发生在指标和人群上。<br>- <strong>AA (#76)</strong>：多指标显著用来判断平台是否有偏，要看 p 值分布，不要一两个擦边就停。本题反过来：AB 里一两个探索指标绿，也不该上线。<br>- <strong>CUPED (#69)</strong>：减的是方差、提高单次检验的功效，不减少检验次数。指标越多，CUPED 也救不了 FWER。<br>- <strong>辛普森 / 混杂 (#77)</strong>：切片方向和整体相反，可能是结构问题。本题即使方向一致，没预注册的显著切片也不能当因果去推全。</p>
+<p>口述例子：推荐卡改样式，预注册主指标 = 人均 GMV，护栏 = 点击率不降超过 1%、崩溃率。到期人均 GMV +0.8%、CI 穿过 0、p=0.18；探索池里「收藏数」p=0.03、「新客 GMV」p=0.04。业务想上，理由是「总有指标动了」。正确汇报：主指标未过，本轮不上；收藏和新客记进探索列表，写进下一轮文档当预注册切片/次要指标，单独算功效再开。若把 α 拿 12 个探索指标做 Bonferroni，主指标门槛变成 0.004，更不该拿收藏的 0.03 说事。另一例：主指标人均 GMV +2.1% 显著，护栏全过，探索里老客略跌但不显著——可以上；老客下跌若事先是护栏且显著，一票否决，去查是不是把老客的货盘让给了新客。</p>
+<p>收尾：面试官要听「k 次检验假阳性按 1−(1−α)^k 涨 → 主指标/护栏/探索预注册，决策只跟前两层走 → FWER 给决策族、FDR 给探索池 → 人群切片先报整体，未预注册的显著只当假设」。能主动说不要给主指标也除以探索个数、以及切片推全必须再开一轮，这题就过了。</p>
+                </div>
+            </section>
+
+            <section class="section">
+                <h2 class="section-title">
+                    <span class="section-icon">&#x1F50D;</span>
+                    关键词
+                </h2>
+                <div class="keyword-row"><span class="keyword-chip">多重比较</span><span class="keyword-chip">FWER</span><span class="keyword-chip">FDR</span><span class="keyword-chip">预注册</span><span class="keyword-chip">主指标</span><span class="keyword-chip">人群切片</span></div>
+            </section>
+
+            <section class="section">
+                <h2 class="section-title">
+                    <span class="section-icon">&#x1F4AD;</span>
+                    面试官可能的追问
+                </h2>
+                <div class="followups">
+                    <div class="followup-item">
+            <h4>追问 1：Bonferroni、Holm、BH-FDR 分别保什么？主指标和 20 个探索指标要不要用同一套惩罚？</h4>
+            <div class="followup-answer"><p>Bonferroni / Holm 保的是 FWER：这一族里『至少一次假阳性』≤α。BH 保的是 FDR：你宣布显著的那些里，假的比例期望 ≤q。决策族（1 个主指标，或『3 条护栏任一破就否决』）用 Holm；探索池、人群切片用 BH。主指标不要和 20 个探索指标放进同一个 Bonferroni：α/21 会把唯一的决策检验功效杀掉，等于把样本量那题算好的 n 作废。正确切法：主指标单独 α=0.05；护栏用非劣或预先写死的 Holm；探索池单独做 BH，显著结果进下一轮假设池，不进本轮上线决议。护栏很多时，先问『是不是真的一票否决』，能降到 3～4 条再控 FWER，比列 15 条护栏再 Bonferroni 更诚实。</p></div>
+        </div>
+<div class="followup-item">
+            <h4>追问 2：整体不显著，但新客切片显著，能不能只对新客推全？要不要看交互项？</h4>
+            <div class="followup-answer"><p>不能直接推。整体不显著说明按原随机单元、原主指标，证据不够；新客显著可能是 8 个人群里钓到的那一条。最低动作：① 确认新客定义是实验前可算的（首单日 &lt; 实验开始，不是实验期才下单——否则处理会改变谁叫新客，和触发分析那题同一类内生）；② 看处理×新客的交互，不只看新客子集的 p；③ 交互或预注册分层若过了，也只获得『值得再验』的资格。要只对新客推全，下一轮必须：人群锁死、只在新客里随机（或分层随机且新客层单独 powered）、主指标不变、观察窗锁死。用本轮事后切片当下一轮全量范围，是把探索结果当成已经证实的效应。</p></div>
+        </div>
+<div class="followup-item">
+            <h4>追问 3：天天刷新报表、再按城市切片，和多重比较、偷看怎么一起控？预注册来不及改指标怎么办？</h4>
+            <div class="followup-answer"><p>这是时间轴 × 指标轴 × 人群轴的三重比较。偷看那题的规则仍然成立：观察窗锁死，到期看一次决策指标；每天的看板只监控护栏熔断（崩溃、SRM、空跑口径），不拿日频 p 值做上线。城市切片若未预注册，放进探索，用 BH 或干脆只做描述、不报 p。临时要加指标：加进探索层可以，不能改主指标；若业务坚持换主指标，视为新实验——重新算 n、重新随机或拉长窗口，不要在同一批已偷看的样本上改终点。平台侧能做的工程闸：实验文档强制填 primary / guardrail / exploratory；分析 SQL 只对预注册列表出 p 值；其余字段默认只出均值和区间、打『探索』标签。</p></div>
+        </div>
+                </div>
+            </section>
+
+            <section class="section pitfalls-section">
+                <h2 class="section-title">
+                    <span class="section-icon">&#x26A0;&#xFE0F;</span>
+                    常见踩坑
+                </h2>
+                <div class="pitfalls">
+                    <ul class="pitfall-list"><li>十个指标里挑 p&lt;0.05 的讲上线故事，不提另外九个和期望假阳性个数</li><li>给主指标和全部探索指标做同一个 Bonferroni，把功效和 MDE 一起毁掉</li><li>整体不显著就翻新客/城市/端，把事后切片当因果去推全</li><li>把护栏写成『也要显著提升』，和主指标抢决策，多重比较更严重</li><li>实验期才定义的人群（本单新客、本次点击过）当切片，处理改变了谁进该层</li><li>天天刷新 10 个指标再切人群，把偷看和多重比较叠乘，还说『我们有序贯检验』</li><li>探索池显著后把该指标事后改成主指标，在同一批样本上做确认</li></ul>
+                </div>
+            </section>
+
+            <section class="section anchor-section">
+                <h2 class="section-title">
+                    <span class="section-icon">&#x1F9E0;</span>
+                    记忆锚点
+                </h2>
+                <blockquote class="anchor-quote">十个指标里蹦出一个显著，先当假阳性；决策只跟预注册的主指标和护栏走，人群切片不是第二张通行证。</blockquote>
+            </section>
+        </article>
+    </main>
+
+    <footer class="site-footer">
+        <div class="container">
+            <p>每日面试问答 &mdash; 用结构化口述，把「知道名词」练成「答得出深度」</p>
+            <p class="footer-meta">基于 <a href="https://github.com/czh55/daily_meet_question">daily_meet_question</a> · Cursor Automations 自动生成</p>
+        </div>
+    </footer>
+</body>
+</html>
