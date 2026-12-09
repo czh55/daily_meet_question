@@ -580,5 +580,11 @@
     "slug": "ab-multiple-testing-metrics-subgroups",
     "title": "实验同时看了十个指标、又按人群切片，有一个显著就能上线吗？多重比较怎么控制？",
     "category": "A/B实验"
+  },
+  {
+    "date": "2026-12-09",
+    "slug": "biz-attribution-vs-incrementality",
+    "title": "投放报表用末次点击归因，各渠道 ROI 都好看，加起来却不是增量。归因和增量差在哪？",
+    "category": "业务分析"
   }
 ]

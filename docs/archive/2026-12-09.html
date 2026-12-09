@@ -1,0 +1,157 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>投放报表用末次点击归因，各渠道 ROI 都好看，加起来却不是增量。归因和增量差在哪？ | 每日面试问答</title>
+    <link rel="stylesheet" href="../style.css">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&family=Noto+Sans+SC:wght@400;500;600;700&display=swap" rel="stylesheet">
+</head>
+<body>
+    <header class="site-header">
+        <div class="container">
+            <a href="../index.html" class="logo">
+                <span class="logo-icon">&#x25C7;</span>
+            </a>
+            <span class="header-date">2026-12-09</span>
+        </div>
+    </header>
+
+    <main class="container">
+        <article class="problem-card">
+            <header class="problem-header">
+                <div class="problem-meta">
+                    <span class="problem-id">#98</span>
+                    <span class="problem-type tag-biz">业务分析</span>
+                    <span class="problem-difficulty difficulty-medium">中等</span>
+                </div>
+                <h1 class="problem-title">投放报表用末次点击归因，各渠道 ROI 都好看，加起来却不是增量。归因和增量差在哪？</h1>
+                <div class="topic-row"><span class="topic-chip">归因</span><span class="topic-chip">增量</span><span class="topic-chip">末次点击</span><span class="topic-chip">选择偏差</span><span class="topic-chip">MMM</span></div>
+            </header>
+
+            <section class="section">
+                <h2 class="section-title">
+                    <span class="section-icon">&#x1F3AF;</span>
+                    考察意图
+                </h2>
+                <div class="problem-description">
+                    <p>考察候选人会不会把「归因报表上的 GMV / ROI」当成投放带来的增量。要讲清归因是把已发生转化做会计分摊，增量是反事实「不投会不会成交」；末次点击会把自然量记到收割型渠道上；估增量要用 holdout / 实验 / MMM。只会说「换个归因模型更公平」却说不清增量，这题就浅了。</p>
+                </div>
+            </section>
+
+            <section class="section">
+                <h2 class="section-title">
+                    <span class="section-icon">&#x1F4D0;</span>
+                    回答框架
+                </h2>
+                <div class="framework-box">
+                    <ol class="answer-framework"><li>先分两套账：归因 = 把已经发生的转化分给触点；增量 = 相对「不投」的反事实多出来的转化。</li><li>规则归因（末次/首次/线性）加总等于转化订单，不等于增量；品牌搜索、再营销最会收割自然量。</li><li>好看的渠道 CPA 常常是选择偏差：高意向的人才点、才被记到，不是渠道把人变出来。</li><li>估增量：用户/地域 holdout、转化提升实验、MMM；规则归因只做预算记账，不当投资结论。</li><li>收口：优化 last-click CPA 会加码收割、减码种草；决策用增量 CAC，和 LTV 那题对齐人/窗/层。</li></ol>
+                </div>
+            </section>
+
+            <section class="section highlight-box">
+                <h2 class="section-title">
+                    <span class="section-icon">&#x1F4AC;</span>
+                    参考答案（口述版）
+                </h2>
+                <div class="answer-body">
+                    <p>一句话：归因是在分已经发生的饼，增量是在问饼有没有变大。末次点击把「最后点过广告的那一单」记到该渠道头上，报表加总能对上转化订单，对不上「因为投放才多出来的单」。各渠道 ROI 都好看，只说明会计分摊好看，不说明钱没白花。</p>
+<p><strong>先把两套账钉死，后面才不会吵。</strong><br>1. <strong>归因（attribution）</strong>：用户转化路径上有若干触点，用规则或模型把这一单的 GMV / 转化记到某个或某几个渠道。它回答的是「这笔已经发生的生意，账面记给谁」。末次点击、首次点击、线性、时间衰减、位置、平台 data-driven，都是分饼规则。<br>2. <strong>增量（incrementality）</strong>：相对「如果不花这笔投放」，GMV / 转化 / 新客会少多少。它回答的是「饼变大了没有」。没有反事实，就没有增量，只有描述。</p>
+<p>面试口令：归因加总可以等于 100% 的转化订单；增量加总通常远小于这个数，因为大量转化不投也会发生。</p>
+<p><strong>末次点击在干什么，为什么看起来永远健康。</strong> 用户路径：信息流看见 → 自然搜索品牌词 → 打开 App → 再营销 Push → 下单。末次点击把整单记给再营销；首次点击记给信息流；线性每人分一点。三张表三种故事，转化总量不变。</p>
+<p>收割型渠道天然吃末次点击：<br>- <strong>品牌搜索</strong>：人本就打算搜你的名字，广告只是截胡自然结果。CPA 极低、ROI 极高，关掉之后大盘往往掉得很少。<br>- <strong>再营销 / 品类重定向</strong>：追的是已经逛过、甚至已经加购的人，转化率高是选择不是创造。<br>- <strong>应用商店搜索品牌词、短信召回、支付页券</strong>：同一类「站在收银口发传单」。</p>
+<p>种草型渠道反过来：信息流拉新、内容种草、异业。末次点击经常记不到它们头上，路径被后面的品牌搜索和再营销截走，报表上 ROI 难看，增量可能不差。优化 last-click CPA 的结果，几乎一定是：<strong>预算流向收割，种草被裁，大盘增量不动甚至往下。</strong></p>
+<p><strong>选择偏差，不是模型没调好。</strong> 点广告、搜品牌、打开再营销落地页的人，本身转化倾向就更高。把「点了的人转化高」当成「广告导致转化高」，和活动评估那题里「参与 vs 未参与」是同一类选择偏差。规则归因再怎么换（线性、位置、平台黑盒），分的还是已发生的饼，不回答反事实。换模型只能改变部门之间怎么抢功，不能把收割变成增量。</p>
+<p><strong>数字对不上增量，常见有三种「加总幻觉」，别混。</strong><br>1. <strong>归因 GMV 加总 = 转化 GMV，但 &gt;&gt; 增量 GMV。</strong> 这是本题主幻觉：账面 100% 分完了，增量可能只有 20%。<br>2. <strong>跨平台各自 last-click 再相加。</strong> 头条记一单、腾讯记一单、Google 再记一单，同一用户被记三次，加总超过大盘。平台像素互不相认。<br>3. <strong>把未转化路径丢掉再看渠道转化率。</strong> 只在「最终下单的人」里看他们路过了谁，路过率高的渠道被说成功臣——这是从结果倒推原因。</p>
+<p>口述例子：投放周报信息流归因 GMV 800 万、品牌搜索 600 万、再营销 500 万，合计 1900 万，大盘 GMV 2200 万（含纯自然）。业务说「投放贡献 86%，再加预算」。正确读法：1900 万是分饼，不是增量。地域 holdout 两周：持平投放的城市 GMV 相对对照只多 280 万，增量约占大盘 13%；品牌搜索和再营销的增量接近 0，信息流带走了大部分增量。结论：砍收割预算、保种草，而不是按报表 ROI 加码品牌搜索。</p>
+<p><strong>增量怎么估，按「能不能随机」从强到弱说。</strong><br>1. <strong>用户级实验（最干净）</strong>：平台转化提升、PSA/幽灵广告、明确 holdout 用户。分析跟随机走，不要事后用「看到广告的人」对比——和触发分析那题同一条：没看到的人不能扔。<br>2. <strong>地域 / 门店 holdout</strong>：随机切城市或门店关投放，DID 看差。要平行趋势、防溢出（隔壁市别被同一条广告打到）、观察窗盖转化延迟。大促全国覆盖时 holdout 代价高，要提前锁。<br>3. <strong>MMM（混合媒介模型）</strong>：用周/地区的花费、价格、季节、竞争去回归大盘。适合品牌、电视、不能打点的预算；出的是通道级弹性，不是单次点击。缺点：共线（大促同时烧所有渠道）、滞后、样本周数不够会飘。MMM 和用户归因不是互替：一个看宏观弹性，一个看路径记账。<br>4. <strong>开关 / 预算扰动</strong>：周期性把某渠道预算打到 0 或 ±30%，看大盘反应。比纯前后对比干净，比全国长期 holdout 便宜。前后对比本身会被季节和同期活动骗，活动增量那题讲过。</p>
+<p>没有实验时，最低限度也要报两行：last-click 记账 + 「增量未测，决策不按此加预算」。禁止用归因 ROI 直接排期。</p>
+<p><strong>和邻近几题划界。</strong><br>- <strong>活动增量 / DID (#84)</strong>：一次大促、没有随机时怎么找反事实。本题把同一套反事实用到「持续投放的多渠道记账」。<br>- <strong>LTV / CAC (#91)</strong>：CAC 分母必须是增量人，last-click CAC 会把自然量算进投放，比值假高。本题讲清楚为什么 last-click 会把自然量算进去。<br>- <strong>A/B 基础 / 触发分析 (#7 / #90)</strong>：能随机就随机；分析跟随机单元走。投放实验同样禁止用曝光日志筛对照。<br>- <strong>辛普森 / 混杂 (#77)</strong>：渠道对比里的结构问题。本题即使结构对齐，没有反事实仍然不是增量。</p>
+<p><strong>SQL 只能做归因记账，做不了增量。</strong> 末次点击骨架：</p>
+<pre><code>-- 转化前 7 天触点，按时间取最后一次付费点击
+WITH path AS (
+  SELECT
+    c.order_id,
+    c.user_id,
+    c.pay_amt,
+    t.channel,
+    t.touch_ts,
+    ROW_NUMBER() OVER (
+      PARTITION BY c.order_id
+      ORDER BY t.touch_ts DESC
+    ) AS rn_last
+  FROM dwd_order c
+  JOIN dwd_touch t
+    ON t.user_id = c.user_id
+   AND t.touch_ts &lt;= c.pay_ts
+   AND t.touch_ts &gt;= c.pay_ts - INTERVAL '7' DAY
+   AND t.is_paid_click = 1   -- 是否含展示、是否含自然，必须写进说明书
+)
+SELECT channel, SUM(pay_amt) AS last_click_gmv, COUNT(*) AS orders
+FROM path
+WHERE rn_last = 1
+GROUP BY 1;</code></pre>
+<p>窗口（7 天还是 30 天）、是否只计付费点击、自然搜索算不算触点，会让品牌搜索的数字差一倍。这张表只能对预算复盘「记账口径」，不能 <code>SUM(last_click_gmv)</code> 当增量。增量来自 holdout 表：处理市 vs 对照市的 DID，或实验用户的 ITT。</p>
+<p>收尾：面试官要听「归因分饼、增量问饼变没变大 → 末次点击加总等于转化不等于增量 → 收割渠道吃选择偏差 → 决策用 holdout/实验/MMM，优化 last-click CPA 会加码收割」。能主动说跨平台像素会把同一单记三次、以及增量 CAC 才配得上 LTV，这题就过了。</p>
+                </div>
+            </section>
+
+            <section class="section">
+                <h2 class="section-title">
+                    <span class="section-icon">&#x1F50D;</span>
+                    关键词
+                </h2>
+                <div class="keyword-row"><span class="keyword-chip">归因</span><span class="keyword-chip">增量</span><span class="keyword-chip">末次点击</span><span class="keyword-chip">选择偏差</span><span class="keyword-chip">holdout</span><span class="keyword-chip">MMM</span></div>
+            </section>
+
+            <section class="section">
+                <h2 class="section-title">
+                    <span class="section-icon">&#x1F4AD;</span>
+                    面试官可能的追问
+                </h2>
+                <div class="followups">
+                    <div class="followup-item">
+            <h4>追问 1：品牌搜索 ROI 极高，能不能把预算都加到品牌词？关掉品牌搜索，大盘会掉多少？</h4>
+            <div class="followup-answer"><p>先做增量，再谈加预算。品牌搜索的 last-click ROI 高，是因为它截的是本来就会来的人：自然品牌词、直接打开、再营销未点到的尾单。合法动作：① 品牌词 vs 竞品词分开报，竞品词才更像拦截；② 地域或账户级 holdout 关品牌投放 2～4 周，看大盘 GMV / 直接打开 / 自然品牌量，而不是看该渠道归因 GMV 掉到 0（归因掉到 0 是记账消失，不是需求消失）；③ 若 holdout 后大盘几乎不掉，品牌预算是税，该降价或关。全部加到品牌词等于把种草预算改去收割已经意向的人，新客漏斗会悄悄枯。例外：竞品在买你的品牌词、不投就会丢给竞品——那是防御增量，要用「不投时竞品截走多少」来估，不是用 last-click ROI。</p></div>
+        </div>
+<div class="followup-item">
+            <h4>追问 2：平台给的 data-driven 归因和媒体自报转化，能当增量吗？跨平台加总会超过大盘怎么办？</h4>
+            <div class="followup-answer"><p>不能当增量。平台模型优化的是「把转化分给自己生态里的触点」，训练目标不是「相对不投的 uplift」，而且看不到站外路径。媒体自报转化用的是自己的像素和归因窗（7 天点击 1 天展示之类），窗越宽记越多。跨平台加总超过大盘，是同一单被多家记：用户先看了信息流再搜品牌，两家都报。处理：① 公司侧用自己的触点日志做统一归因窗，只作为记账；② 增量只认 holdout / 实验 / MMM，不认媒体后台；③ 对账时用「去重用户/订单级」看覆盖，不要把各平台转化数加总去对 GMV。平台 data-driven 可以当「站内触点怎么分功」的参考，写进实验文档当探索指标，不能当预算加减的主指标。</p></div>
+        </div>
+<div class="followup-item">
+            <h4>追问 3：做不了用户随机时，MMM 和地域 DID 怎么选？大促所有渠道一起烧，模型稳吗？</h4>
+            <div class="followup-answer"><p>能切地理就优先地域 DID：识别靠随机或轮转，假设少，适合可开关的效果渠道。电视、品牌、不能打点的预算、以及要看长期弹性，用 MMM。大促所有渠道一起烧是 MMM 的天敌——花费共线，回归分不清「是信息流还是优惠券」。做法：① 平时做预算扰动，让渠道花费不同步，给模型识别度；② 大促期单独建模或加「大促 × 渠道」项，不把大促周和日常周混成一个弹性；③ 输出区间和事后回看，不把点估计写进下周预算。地域 DID 在大促也难：全国覆盖、物流溢出、对照市被同一条品牌广告打到。这时宁可报「增量不可识别」，也不要用大促周的 last-click 当因果。MMM 和 DID 对上才加信：方向一致就用；一个说信息流增量很大、holdout 说接近 0，信 holdout，回头查 MMM 的共线和滞后。</p></div>
+        </div>
+                </div>
+            </section>
+
+            <section class="section pitfalls-section">
+                <h2 class="section-title">
+                    <span class="section-icon">&#x26A0;&#xFE0F;</span>
+                    常见踩坑
+                </h2>
+                <div class="pitfalls">
+                    <ul class="pitfall-list"><li>把各渠道 last-click GMV 加总当投放增量，再去除以花费报 ROI 去加预算</li><li>优化 last-click CPA，预算流向品牌搜索和再营销，种草渠道被裁</li><li>跨平台媒体自报转化相加超过大盘，还说「漏了自然量」</li><li>换线性/位置/平台 data-driven 归因就以为解决了因果，其实只是换了分饼规则</li><li>用「点了广告的人 vs 没点的人」估效果，把选择偏差当增量</li><li>品牌搜索 holdout 只看该渠道归因掉到 0，不看大盘和自然品牌量</li><li>大促所有渠道同时烧，拿 MMM 点估计排期，共线把弹性分给当时花钱最多的通道</li></ul>
+                </div>
+            </section>
+
+            <section class="section anchor-section">
+                <h2 class="section-title">
+                    <span class="section-icon">&#x1F9E0;</span>
+                    记忆锚点
+                </h2>
+                <blockquote class="anchor-quote">归因是分已经发生的饼，增量是问饼有没有变大；末次点击好看不等于带来了人。</blockquote>
+            </section>
+        </article>
+    </main>
+
+    <footer class="site-footer">
+        <div class="container">
+            <p>每日面试问答 &mdash; 用结构化口述，把「知道名词」练成「答得出深度」</p>
+            <p class="footer-meta">基于 <a href="https://github.com/czh55/daily_meet_question">daily_meet_question</a> · Cursor Automations 自动生成</p>
+        </div>
+    </footer>
+</body>
+</html>
