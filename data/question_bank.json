@@ -4786,5 +4786,61 @@
       "MMM"
     ],
     "anchor": "归因是分已经发生的饼，增量是问饼有没有变大；末次点击好看不等于带来了人。"
+  },
+  {
+    "id": 99,
+    "slug": "sql-join-fanout-double-count",
+    "title": "订单 JOIN 优惠券之后 GMV 翻倍了，怎么发现、怎么修？一对多 JOIN 为什么会把度量算炸？",
+    "category": "SQL",
+    "difficulty": "中等",
+    "topics": [
+      "JOIN 膨胀",
+      "一对多",
+      "重复计算",
+      "粒度",
+      "半连接"
+    ],
+    "ready": true,
+    "intent": "考察候选人会不会在一对多 JOIN 之后直接 SUM/COUNT 事实表度量。要讲清 JOIN 先认基数：一行事实被复制成多行，金额和人数会跟着翻倍；修法是先按事实粒度聚合再关联，或用半连接/EXISTS 只做过滤。只会说「再 DISTINCT 一下」或把 INNER/LEFT 当根因，这题就浅了。",
+    "framework": [
+      "先认粒度：左边是什么一行、右边是什么一行；一对多会把左表行复制。",
+      "点破后果：SUM/COUNT 在复制后的行上算，GMV、订单数、人数一起炸；INNER/LEFT 解决的是丢行，不是膨胀。",
+      "怎么发现：JOIN 前后对同一键做 COUNT(*) vs COUNT DISTINCT、SUM 对照；抽样看一个订单变成几行。",
+      "怎么修：先把多的一侧收到事实粒度（聚合/去重/半连接），再 JOIN；人用 COUNT DISTINCT，金额不要跟复制行走。",
+      "收口：报表粒度和 JOIN 粒度必须一致；多对多用桥接+分摊，禁止下游悄悄 DISTINCT。"
+    ],
+    "answer": "一句话：JOIN 先认基数。一对多会把事实行复制；复制后再 SUM(gmv)、COUNT(order_id)，数字按「右边匹配了几行」放大，不是业务变好了。INNER/LEFT 管的是有没有匹配，不管匹配了几条。修法是度量在复制之前按事实粒度加总，过滤用半连接，不要先 JOIN 再靠 DISTINCT 救命。\n\n**先把粒度钉死，再谈 JOIN。** 订单事实一行一单，字段有 `order_id, user_id, gmv`。优惠券明细一行一券，一单能绑多张券。你写：\n```sql\nSELECT SUM(o.gmv) AS gmv, COUNT(*) AS orders\nFROM dwd_order o\nJOIN dwd_order_coupon c ON o.order_id = c.order_id\n```\n一单两张券，这一行订单被复制成两行，`gmv` 被加两次，`COUNT(*)` 变成券数不是订单数。三张券就三倍。没有券的单若走 INNER，还会被悄悄丢掉——那是 JOIN 类型那题的丢行，和本题的膨胀经常一起出现。\n\n口令：膨胀看「一个左键右边匹配了几行」；丢行看「有没有匹配」。LEFT JOIN 只保证没券的订单还在，有两张券的订单照样复制两行，GMV 照样翻。\n\n**常见一对多，面试按事故说，不要只举优惠券。**\n1. **订单 × SKU**：头表 GMV JOIN 明细，按 SKU 行 SUM 头表金额，整单翻 SKU 数倍。\n2. **订单 × 优惠券 / 活动标签**：本题原型。\n3. **用户 × 标签 / 分群**：人 JOIN 多标签后再 COUNT、SUM(LTV)，高价值用户往往标签更多，被放大得更狠。\n4. **会话 × 事件、日期 × 周期快照多版本**：同一套病。\n5. **维表本身不唯一**：城市维按名 JOIN，源里两个「北京」，事实行×2。这和唯一性那题交接：右边键不唯一，左边度量必炸。\n\n**怎么发现，不要等业务来对账。** 写完 JOIN 先做三件体检，30 秒能抓现行：\n```sql\n-- 1) 键的基数：一个订单变成几行\nSELECT order_id, COUNT(*) AS n\nFROM dwd_order_coupon\nGROUP BY 1\nHAVING COUNT(*) > 1\nORDER BY n DESC\nLIMIT 20;\n\n-- 2) JOIN 前后对照：行数、去重键、金额\nSELECT\n  (SELECT COUNT(*) FROM dwd_order) AS orders_before,\n  (SELECT SUM(gmv) FROM dwd_order) AS gmv_before,\n  COUNT(*) AS rows_after,\n  COUNT(DISTINCT o.order_id) AS orders_after,\n  SUM(o.gmv) AS gmv_after_wrong,\n  SUM(o.gmv) / COUNT(*) * COUNT(DISTINCT o.order_id) AS gmv_naive_scale\nFROM dwd_order o\nJOIN dwd_order_coupon c ON o.order_id = c.order_id;\n\n-- 3) 抽样一条键，把复制行打出来给人看\nSELECT o.order_id, o.gmv, c.coupon_id\nFROM dwd_order o\nJOIN dwd_order_coupon c ON o.order_id = c.order_id\nWHERE o.order_id = '某热单'\n```\n`COUNT(*)` >> `COUNT(DISTINCT order_id)`，或 `gmv_after` >> `gmv_before`，就是膨胀。`orders_after` 小于 `orders_before` 则同时还在丢无券订单。不要用「看起来差不多」代替对照。\n\n**怎么修：按你要的报表粒度选武器，不要一种 DISTINCT 走天下。**\n\n1. **只要过滤「用过券的订单」，不要券上的字段 —— 用半连接，禁止 JOIN。**\n```sql\nSELECT SUM(gmv) AS gmv, COUNT(*) AS orders\nFROM dwd_order o\nWHERE EXISTS (\n  SELECT 1 FROM dwd_order_coupon c WHERE c.order_id = o.order_id\n);\n-- 或：JOIN (SELECT DISTINCT order_id FROM dwd_order_coupon) x USING (order_id)\n```\nEXISTS / IN（无 NULL 时）/ 去重后的键表，基数仍是一单一行。IN vs EXISTS 那题讲过半连接不膨胀；本题是它最重要的业务后果。\n\n2. **既要订单 GMV，又要券张数、券优惠额 —— 先把多的一侧收到订单粒度，再 JOIN。**\n```sql\nWITH coupon_at_order AS (\n  SELECT\n    order_id,\n    COUNT(*) AS coupon_cnt,\n    SUM(discount_amt) AS discount_amt\n  FROM dwd_order_coupon\n  GROUP BY 1\n)\nSELECT\n  SUM(o.gmv) AS gmv,\n  COUNT(*) AS orders,\n  SUM(c.coupon_cnt) AS coupons,\n  SUM(c.discount_amt) AS discount_amt\nFROM dwd_order o\nLEFT JOIN coupon_at_order c ON o.order_id = c.order_id;\n```\n左表粒度没变，金额只加一次；券侧指标在 CTE 里已经按单折叠。LEFT 保住无券订单，`coupon_cnt` 用 `COALESCE(...,0)`。\n\n3. **报表粒度就是订单×券（看哪张券带了多少单）—— 度量不要用头表 GMV 直接 SUM。** 要么用分摊（券权重、均分、按优惠额占比），要么只 COUNT DISTINCT 订单、SUM 券自己的 `discount_amt`。整单 GMV 挂到每一张券上再 SUM，是把同一笔生意卖给每一张券。桥接表那题：多对多不炸事实表，分析时 COUNT DISTINCT 或权重分摊。\n\n4. **人数、去重键：用 COUNT DISTINCT，不要 COUNT(*)。** `COUNT(DISTINCT o.user_id)` 在膨胀后仍是人数；但 `SUM(o.gmv)` 没有对应的 DISTINCT 用法能救命——金额被复制只能回到第 2 步。`AVG(o.gmv)` 在膨胀后会被「券多的大单」反复拉高，比 SUM 更阴。\n\n5. **维表不唯一：先修维，再 JOIN。** `JOIN dim_city ON name` 前对维做业务键唯一体检（唯一性那题）。当前态重复要阻断，不要在事实查询里 `SELECT DISTINCT` 当修法。\n\n**和相邻题划界。**\n- **INNER vs LEFT (#4)**：丢行 vs 保留。本题是匹配多条时的复制。两病可叠加：INNER 丢无券单 + 有券单翻倍。\n- **IN / EXISTS (#42)**：半连接语义。本题强调它是防膨胀的首选过滤。\n- **去重 (#53)**：DISTINCT 整行、GROUP BY、ROW_NUMBER。JOIN 后再 DISTINCT 去不掉「金额相同的复制行」以外的问题，金额不同的两张券会留两行，GMV 仍双计。\n- **桥接表 (#79)**：建模侧把多对多放下桥接，事实保持订单粒度。本题是查询侧已经 JOIN 炸了怎么写。\n- **唯一性 (#95)**：右边键不唯一是膨胀的根因之一；当前态阻断，禁止下游 DISTINCT。\n\n口述案例：大促日报 GMV 比支付事实高 1.8 倍，人数也对不上。SQL 是订单 LEFT JOIN 券，再 SUM(gmv)、COUNT(user_id)。抽样一单三张满减券，三行同一 gmv。改成券侧先 GROUP BY order_id，GMV 回到支付事实；券张数、优惠额走折叠后的列。另一例：用户表 JOIN 标签表算「高潜用户 ARPU」，高潜标签人均 12 个、普通 2 个，ARPU 被标签数加权，看起来高潜更有钱——先按 user_id 折叠标签，再 JOIN 人的 GMV。\n\n收尾：面试官要听「JOIN 先认一对多会复制行 → SUM/COUNT 在复制后会炸 → 体检用 DISTINCT 键和 JOIN 前后对照 → 过滤用半连接，度量先按事实粒度聚合再 JOIN」。能主动说 LEFT JOIN 防不住膨胀、金额没有 COUNT DISTINCT 这种救命法，这题就过了。",
+    "followups": [
+      {
+        "q": "COUNT(DISTINCT order_id) 已经对了，为什么 SUM(gmv) 还是高？AVG、人均、转化率会被怎么带偏？",
+        "a": "COUNT DISTINCT 是在去重键上计数，复制行不影响人数、订单数。SUM/AVG 没有「按键去重再加」的标准语义：每一行的 gmv 都会进求和，复制一次加一次。AVG(gmv) 更阴——分母是行数（券数）还是订单数，你以为在算客单，其实在按券加权；券多的大单被反复平均。人均 GMV = SUM(gmv)/COUNT(DISTINCT user_id) 分子仍炸，分母对了，人均假高。转化率分子用 COUNT(*) 当订单、分母用人数，分子先炸。口令：去重计数可以 DISTINCT，金额必须回到「一单一行」再 SUM。窗口 SUM(gmv) OVER (PARTITION BY order_id) 再随便取一行，等价于先折叠，但可读性不如 CTE 聚合。"
+      },
+      {
+        "q": "必须先 JOIN 再过滤券类型时，怎么避免膨胀？QUALIFY / ROW_NUMBER 留一张券算不算修对了？",
+        "a": "先 JOIN 再 WHERE coupon_type='满减'，只是把一对多缩小成「一对多满减」，一单两张满减仍复制。正确：① 过滤下推到券侧 CTE，GROUP BY order_id 后再 LEFT JOIN；② 只要「是否有满减」用 EXISTS + 类型条件，半连接不膨胀。ROW_NUMBER 留一张券：只有报表粒度就是「每单一张代表券」时才合法，且必须稳定排序键（优惠额、券 id），否则重跑换券。它修的是粒度变成 1:1，不是「把所有券信息都留下还不炸」——要留多张券的属性，只能炸成订单×券，并改度量（COUNT DISTINCT 订单、SUM 券自己的优惠、或分摊 GMV）。不要用 ROW_NUMBER 随便留一行还 SUM 头表 GMV 假装修过。"
+      },
+      {
+        "q": "多对多（一单多券、一券多用）和桥接表怎么配合？权重分摊和 COUNT DISTINCT 怎么选？",
+        "a": "事实表保持订单粒度，订单×券放桥接，禁止把券直接打进事实让 GMV 行复制（#79）。分析：问「用过券的 GMV」→ 半连接或桥接 DISTINCT 订单再回事实加总；问「每张券带来多少 GMV」必须先声明分摊规则——均分、按优惠额占比、只记主券——写进指标说明书，SUM 分摊后的金额才能加总等于大盘。COUNT DISTINCT 订单适合「覆盖了多少单」，加总会大于真实订单（一单多券被多家记），这和归因那题的加总幻觉同类，标题要写覆盖不是贡献。禁止无权重把整单 GMV 记到每一张券再 SUM 去排券 ROI。"
+      }
+    ],
+    "pitfalls": [
+      "一对多 JOIN 后直接 SUM(头表金额)、COUNT(*)，GMV 和订单数按右边匹配行数放大",
+      "以为改成 LEFT JOIN 就好了，没匹配的保住了，匹配多条的照样复制",
+      "COUNT(DISTINCT order_id) 对了就宣布指标正确，SUM/AVG 仍在复制行上算",
+      "JOIN 后再 SELECT DISTINCT，金额不同的复制行去不掉，或把明细粒度去崩",
+      "维表业务键不唯一，按名称 JOIN 把所有事实行×N，还怪源系统 GMV 涨了",
+      "用 ROW_NUMBER 随便留一行当去重，排序键不稳，每天换一张券，对账漂移",
+      "把整单 GMV 挂到每一张券上再 SUM 去排渠道/券 ROI，同一笔钱卖多次"
+    ],
+    "keywords": [
+      "JOIN 膨胀",
+      "一对多",
+      "半连接",
+      "粒度",
+      "COUNT DISTINCT",
+      "先聚合再 JOIN"
+    ],
+    "anchor": "JOIN 先认基数：一对多会把行复制；度量必须在复制之前按事实粒度加总，过滤用半连接，禁止先 JOIN 再 SUM。"
   }
 ]

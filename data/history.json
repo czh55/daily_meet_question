@@ -586,5 +586,11 @@
     "slug": "biz-attribution-vs-incrementality",
     "title": "投放报表用末次点击归因，各渠道 ROI 都好看，加起来却不是增量。归因和增量差在哪？",
     "category": "业务分析"
+  },
+  {
+    "date": "2026-12-10",
+    "slug": "sql-join-fanout-double-count",
+    "title": "订单 JOIN 优惠券之后 GMV 翻倍了，怎么发现、怎么修？一对多 JOIN 为什么会把度量算炸？",
+    "category": "SQL"
   }
 ]

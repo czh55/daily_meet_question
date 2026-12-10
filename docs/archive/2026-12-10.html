@@ -1,0 +1,185 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>订单 JOIN 优惠券之后 GMV 翻倍了，怎么发现、怎么修？一对多 JOIN 为什么会把度量算炸？ | 每日面试问答</title>
+    <link rel="stylesheet" href="../style.css">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&family=Noto+Sans+SC:wght@400;500;600;700&display=swap" rel="stylesheet">
+</head>
+<body>
+    <header class="site-header">
+        <div class="container">
+            <a href="../index.html" class="logo">
+                <span class="logo-icon">&#x25C7;</span>
+            </a>
+            <span class="header-date">2026-12-10</span>
+        </div>
+    </header>
+
+    <main class="container">
+        <article class="problem-card">
+            <header class="problem-header">
+                <div class="problem-meta">
+                    <span class="problem-id">#99</span>
+                    <span class="problem-type tag-sql">SQL</span>
+                    <span class="problem-difficulty difficulty-medium">中等</span>
+                </div>
+                <h1 class="problem-title">订单 JOIN 优惠券之后 GMV 翻倍了，怎么发现、怎么修？一对多 JOIN 为什么会把度量算炸？</h1>
+                <div class="topic-row"><span class="topic-chip">JOIN 膨胀</span><span class="topic-chip">一对多</span><span class="topic-chip">重复计算</span><span class="topic-chip">粒度</span><span class="topic-chip">半连接</span></div>
+            </header>
+
+            <section class="section">
+                <h2 class="section-title">
+                    <span class="section-icon">&#x1F3AF;</span>
+                    考察意图
+                </h2>
+                <div class="problem-description">
+                    <p>考察候选人会不会在一对多 JOIN 之后直接 SUM/COUNT 事实表度量。要讲清 JOIN 先认基数：一行事实被复制成多行，金额和人数会跟着翻倍；修法是先按事实粒度聚合再关联，或用半连接/EXISTS 只做过滤。只会说「再 DISTINCT 一下」或把 INNER/LEFT 当根因，这题就浅了。</p>
+                </div>
+            </section>
+
+            <section class="section">
+                <h2 class="section-title">
+                    <span class="section-icon">&#x1F4D0;</span>
+                    回答框架
+                </h2>
+                <div class="framework-box">
+                    <ol class="answer-framework"><li>先认粒度：左边是什么一行、右边是什么一行；一对多会把左表行复制。</li><li>点破后果：SUM/COUNT 在复制后的行上算，GMV、订单数、人数一起炸；INNER/LEFT 解决的是丢行，不是膨胀。</li><li>怎么发现：JOIN 前后对同一键做 COUNT(*) vs COUNT DISTINCT、SUM 对照；抽样看一个订单变成几行。</li><li>怎么修：先把多的一侧收到事实粒度（聚合/去重/半连接），再 JOIN；人用 COUNT DISTINCT，金额不要跟复制行走。</li><li>收口：报表粒度和 JOIN 粒度必须一致；多对多用桥接+分摊，禁止下游悄悄 DISTINCT。</li></ol>
+                </div>
+            </section>
+
+            <section class="section highlight-box">
+                <h2 class="section-title">
+                    <span class="section-icon">&#x1F4AC;</span>
+                    参考答案（口述版）
+                </h2>
+                <div class="answer-body">
+                    <p>一句话：JOIN 先认基数。一对多会把事实行复制；复制后再 SUM(gmv)、COUNT(order_id)，数字按「右边匹配了几行」放大，不是业务变好了。INNER/LEFT 管的是有没有匹配，不管匹配了几条。修法是度量在复制之前按事实粒度加总，过滤用半连接，不要先 JOIN 再靠 DISTINCT 救命。</p>
+<p><strong>先把粒度钉死，再谈 JOIN。</strong> 订单事实一行一单，字段有 <code>order_id, user_id, gmv</code>。优惠券明细一行一券，一单能绑多张券。你写：</p>
+<pre><code>SELECT SUM(o.gmv) AS gmv, COUNT(*) AS orders
+FROM dwd_order o
+JOIN dwd_order_coupon c ON o.order_id = c.order_id</code></pre>
+<p>一单两张券，这一行订单被复制成两行，<code>gmv</code> 被加两次，<code>COUNT(*)</code> 变成券数不是订单数。三张券就三倍。没有券的单若走 INNER，还会被悄悄丢掉——那是 JOIN 类型那题的丢行，和本题的膨胀经常一起出现。</p>
+<p>口令：膨胀看「一个左键右边匹配了几行」；丢行看「有没有匹配」。LEFT JOIN 只保证没券的订单还在，有两张券的订单照样复制两行，GMV 照样翻。</p>
+<p><strong>常见一对多，面试按事故说，不要只举优惠券。</strong><br>1. <strong>订单 × SKU</strong>：头表 GMV JOIN 明细，按 SKU 行 SUM 头表金额，整单翻 SKU 数倍。<br>2. <strong>订单 × 优惠券 / 活动标签</strong>：本题原型。<br>3. <strong>用户 × 标签 / 分群</strong>：人 JOIN 多标签后再 COUNT、SUM(LTV)，高价值用户往往标签更多，被放大得更狠。<br>4. <strong>会话 × 事件、日期 × 周期快照多版本</strong>：同一套病。<br>5. <strong>维表本身不唯一</strong>：城市维按名 JOIN，源里两个「北京」，事实行×2。这和唯一性那题交接：右边键不唯一，左边度量必炸。</p>
+<p><strong>怎么发现，不要等业务来对账。</strong> 写完 JOIN 先做三件体检，30 秒能抓现行：</p>
+<pre><code>-- 1) 键的基数：一个订单变成几行
+SELECT order_id, COUNT(*) AS n
+FROM dwd_order_coupon
+GROUP BY 1
+HAVING COUNT(*) &gt; 1
+ORDER BY n DESC
+LIMIT 20;
+
+-- 2) JOIN 前后对照：行数、去重键、金额
+SELECT
+  (SELECT COUNT(*) FROM dwd_order) AS orders_before,
+  (SELECT SUM(gmv) FROM dwd_order) AS gmv_before,
+  COUNT(*) AS rows_after,
+  COUNT(DISTINCT o.order_id) AS orders_after,
+  SUM(o.gmv) AS gmv_after_wrong,
+  SUM(o.gmv) / COUNT(*) * COUNT(DISTINCT o.order_id) AS gmv_naive_scale
+FROM dwd_order o
+JOIN dwd_order_coupon c ON o.order_id = c.order_id;
+
+-- 3) 抽样一条键，把复制行打出来给人看
+SELECT o.order_id, o.gmv, c.coupon_id
+FROM dwd_order o
+JOIN dwd_order_coupon c ON o.order_id = c.order_id
+WHERE o.order_id = '某热单'</code></pre>
+<p><code>COUNT(*)</code> &gt;&gt; <code>COUNT(DISTINCT order_id)</code>，或 <code>gmv_after</code> &gt;&gt; <code>gmv_before</code>，就是膨胀。<code>orders_after</code> 小于 <code>orders_before</code> 则同时还在丢无券订单。不要用「看起来差不多」代替对照。</p>
+<p><strong>怎么修：按你要的报表粒度选武器，不要一种 DISTINCT 走天下。</strong></p>
+<ul><li><strong>只要过滤「用过券的订单」，不要券上的字段 —— 用半连接，禁止 JOIN。</strong></li></ul>
+<pre><code>SELECT SUM(gmv) AS gmv, COUNT(*) AS orders
+FROM dwd_order o
+WHERE EXISTS (
+  SELECT 1 FROM dwd_order_coupon c WHERE c.order_id = o.order_id
+);
+-- 或：JOIN (SELECT DISTINCT order_id FROM dwd_order_coupon) x USING (order_id)</code></pre>
+<p>EXISTS / IN（无 NULL 时）/ 去重后的键表，基数仍是一单一行。IN vs EXISTS 那题讲过半连接不膨胀；本题是它最重要的业务后果。</p>
+<ul><li><strong>既要订单 GMV，又要券张数、券优惠额 —— 先把多的一侧收到订单粒度，再 JOIN。</strong></li></ul>
+<pre><code>WITH coupon_at_order AS (
+  SELECT
+    order_id,
+    COUNT(*) AS coupon_cnt,
+    SUM(discount_amt) AS discount_amt
+  FROM dwd_order_coupon
+  GROUP BY 1
+)
+SELECT
+  SUM(o.gmv) AS gmv,
+  COUNT(*) AS orders,
+  SUM(c.coupon_cnt) AS coupons,
+  SUM(c.discount_amt) AS discount_amt
+FROM dwd_order o
+LEFT JOIN coupon_at_order c ON o.order_id = c.order_id;</code></pre>
+<p>左表粒度没变，金额只加一次；券侧指标在 CTE 里已经按单折叠。LEFT 保住无券订单，<code>coupon_cnt</code> 用 <code>COALESCE(...,0)</code>。</p>
+<ul><li><strong>报表粒度就是订单×券（看哪张券带了多少单）—— 度量不要用头表 GMV 直接 SUM。</strong> 要么用分摊（券权重、均分、按优惠额占比），要么只 COUNT DISTINCT 订单、SUM 券自己的 <code>discount_amt</code>。整单 GMV 挂到每一张券上再 SUM，是把同一笔生意卖给每一张券。桥接表那题：多对多不炸事实表，分析时 COUNT DISTINCT 或权重分摊。</li></ul>
+<ul><li>**人数、去重键：用 COUNT DISTINCT，不要 COUNT(*)。** <code>COUNT(DISTINCT o.user_id)</code> 在膨胀后仍是人数；但 <code>SUM(o.gmv)</code> 没有对应的 DISTINCT 用法能救命——金额被复制只能回到第 2 步。<code>AVG(o.gmv)</code> 在膨胀后会被「券多的大单」反复拉高，比 SUM 更阴。</li></ul>
+<ul><li><strong>维表不唯一：先修维，再 JOIN。</strong> <code>JOIN dim_city ON name</code> 前对维做业务键唯一体检（唯一性那题）。当前态重复要阻断，不要在事实查询里 <code>SELECT DISTINCT</code> 当修法。</li></ul>
+<p><strong>和相邻题划界。</strong><br>- <strong>INNER vs LEFT (#4)</strong>：丢行 vs 保留。本题是匹配多条时的复制。两病可叠加：INNER 丢无券单 + 有券单翻倍。<br>- <strong>IN / EXISTS (#42)</strong>：半连接语义。本题强调它是防膨胀的首选过滤。<br>- <strong>去重 (#53)</strong>：DISTINCT 整行、GROUP BY、ROW_NUMBER。JOIN 后再 DISTINCT 去不掉「金额相同的复制行」以外的问题，金额不同的两张券会留两行，GMV 仍双计。<br>- <strong>桥接表 (#79)</strong>：建模侧把多对多放下桥接，事实保持订单粒度。本题是查询侧已经 JOIN 炸了怎么写。<br>- <strong>唯一性 (#95)</strong>：右边键不唯一是膨胀的根因之一；当前态阻断，禁止下游 DISTINCT。</p>
+<p>口述案例：大促日报 GMV 比支付事实高 1.8 倍，人数也对不上。SQL 是订单 LEFT JOIN 券，再 SUM(gmv)、COUNT(user_id)。抽样一单三张满减券，三行同一 gmv。改成券侧先 GROUP BY order_id，GMV 回到支付事实；券张数、优惠额走折叠后的列。另一例：用户表 JOIN 标签表算「高潜用户 ARPU」，高潜标签人均 12 个、普通 2 个，ARPU 被标签数加权，看起来高潜更有钱——先按 user_id 折叠标签，再 JOIN 人的 GMV。</p>
+<p>收尾：面试官要听「JOIN 先认一对多会复制行 → SUM/COUNT 在复制后会炸 → 体检用 DISTINCT 键和 JOIN 前后对照 → 过滤用半连接，度量先按事实粒度聚合再 JOIN」。能主动说 LEFT JOIN 防不住膨胀、金额没有 COUNT DISTINCT 这种救命法，这题就过了。</p>
+                </div>
+            </section>
+
+            <section class="section">
+                <h2 class="section-title">
+                    <span class="section-icon">&#x1F50D;</span>
+                    关键词
+                </h2>
+                <div class="keyword-row"><span class="keyword-chip">JOIN 膨胀</span><span class="keyword-chip">一对多</span><span class="keyword-chip">半连接</span><span class="keyword-chip">粒度</span><span class="keyword-chip">COUNT DISTINCT</span><span class="keyword-chip">先聚合再 JOIN</span></div>
+            </section>
+
+            <section class="section">
+                <h2 class="section-title">
+                    <span class="section-icon">&#x1F4AD;</span>
+                    面试官可能的追问
+                </h2>
+                <div class="followups">
+                    <div class="followup-item">
+            <h4>追问 1：COUNT(DISTINCT order_id) 已经对了，为什么 SUM(gmv) 还是高？AVG、人均、转化率会被怎么带偏？</h4>
+            <div class="followup-answer"><p>COUNT DISTINCT 是在去重键上计数，复制行不影响人数、订单数。SUM/AVG 没有「按键去重再加」的标准语义：每一行的 gmv 都会进求和，复制一次加一次。AVG(gmv) 更阴——分母是行数（券数）还是订单数，你以为在算客单，其实在按券加权；券多的大单被反复平均。人均 GMV = SUM(gmv)/COUNT(DISTINCT user_id) 分子仍炸，分母对了，人均假高。转化率分子用 COUNT(*) 当订单、分母用人数，分子先炸。口令：去重计数可以 DISTINCT，金额必须回到「一单一行」再 SUM。窗口 SUM(gmv) OVER (PARTITION BY order_id) 再随便取一行，等价于先折叠，但可读性不如 CTE 聚合。</p></div>
+        </div>
+<div class="followup-item">
+            <h4>追问 2：必须先 JOIN 再过滤券类型时，怎么避免膨胀？QUALIFY / ROW_NUMBER 留一张券算不算修对了？</h4>
+            <div class="followup-answer"><p>先 JOIN 再 WHERE coupon_type='满减'，只是把一对多缩小成「一对多满减」，一单两张满减仍复制。正确：① 过滤下推到券侧 CTE，GROUP BY order_id 后再 LEFT JOIN；② 只要「是否有满减」用 EXISTS + 类型条件，半连接不膨胀。ROW_NUMBER 留一张券：只有报表粒度就是「每单一张代表券」时才合法，且必须稳定排序键（优惠额、券 id），否则重跑换券。它修的是粒度变成 1:1，不是「把所有券信息都留下还不炸」——要留多张券的属性，只能炸成订单×券，并改度量（COUNT DISTINCT 订单、SUM 券自己的优惠、或分摊 GMV）。不要用 ROW_NUMBER 随便留一行还 SUM 头表 GMV 假装修过。</p></div>
+        </div>
+<div class="followup-item">
+            <h4>追问 3：多对多（一单多券、一券多用）和桥接表怎么配合？权重分摊和 COUNT DISTINCT 怎么选？</h4>
+            <div class="followup-answer"><p>事实表保持订单粒度，订单×券放桥接，禁止把券直接打进事实让 GMV 行复制（#79）。分析：问「用过券的 GMV」→ 半连接或桥接 DISTINCT 订单再回事实加总；问「每张券带来多少 GMV」必须先声明分摊规则——均分、按优惠额占比、只记主券——写进指标说明书，SUM 分摊后的金额才能加总等于大盘。COUNT DISTINCT 订单适合「覆盖了多少单」，加总会大于真实订单（一单多券被多家记），这和归因那题的加总幻觉同类，标题要写覆盖不是贡献。禁止无权重把整单 GMV 记到每一张券再 SUM 去排券 ROI。</p></div>
+        </div>
+                </div>
+            </section>
+
+            <section class="section pitfalls-section">
+                <h2 class="section-title">
+                    <span class="section-icon">&#x26A0;&#xFE0F;</span>
+                    常见踩坑
+                </h2>
+                <div class="pitfalls">
+                    <ul class="pitfall-list"><li>一对多 JOIN 后直接 SUM(头表金额)、COUNT(*)，GMV 和订单数按右边匹配行数放大</li><li>以为改成 LEFT JOIN 就好了，没匹配的保住了，匹配多条的照样复制</li><li>COUNT(DISTINCT order_id) 对了就宣布指标正确，SUM/AVG 仍在复制行上算</li><li>JOIN 后再 SELECT DISTINCT，金额不同的复制行去不掉，或把明细粒度去崩</li><li>维表业务键不唯一，按名称 JOIN 把所有事实行×N，还怪源系统 GMV 涨了</li><li>用 ROW_NUMBER 随便留一行当去重，排序键不稳，每天换一张券，对账漂移</li><li>把整单 GMV 挂到每一张券上再 SUM 去排渠道/券 ROI，同一笔钱卖多次</li></ul>
+                </div>
+            </section>
+
+            <section class="section anchor-section">
+                <h2 class="section-title">
+                    <span class="section-icon">&#x1F9E0;</span>
+                    记忆锚点
+                </h2>
+                <blockquote class="anchor-quote">JOIN 先认基数：一对多会把行复制；度量必须在复制之前按事实粒度加总，过滤用半连接，禁止先 JOIN 再 SUM。</blockquote>
+            </section>
+        </article>
+    </main>
+
+    <footer class="site-footer">
+        <div class="container">
+            <p>每日面试问答 &mdash; 用结构化口述，把「知道名词」练成「答得出深度」</p>
+            <p class="footer-meta">基于 <a href="https://github.com/czh55/daily_meet_question">daily_meet_question</a> · Cursor Automations 自动生成</p>
+        </div>
+    </footer>
+</body>
+</html>
