@@ -592,5 +592,11 @@
     "slug": "sql-join-fanout-double-count",
     "title": "订单 JOIN 优惠券之后 GMV 翻倍了，怎么发现、怎么修？一对多 JOIN 为什么会把度量算炸？",
     "category": "SQL"
+  },
+  {
+    "date": "2026-12-11",
+    "slug": "dw-degenerate-junk-dimension",
+    "title": "订单号要不要单独建维度表？是否首单、是否用券、支付方式这些标志怎么建模？什么是退化维和垃圾维？",
+    "category": "数仓建模"
   }
 ]
