@@ -598,5 +598,11 @@
     "slug": "dw-degenerate-junk-dimension",
     "title": "订单号要不要单独建维度表？是否首单、是否用券、支付方式这些标志怎么建模？什么是退化维和垃圾维？",
     "category": "数仓建模"
+  },
+  {
+    "date": "2026-12-12",
+    "slug": "metric-calendar-vs-rolling-window",
+    "title": "周活是自然周一到周日，还是最近 7 天？两个看板对不上怎么查？滚动窗口和日历窗口差在哪？",
+    "category": "指标体系"
   }
 ]

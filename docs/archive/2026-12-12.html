@@ -1,0 +1,154 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>周活是自然周一到周日，还是最近 7 天？两个看板对不上怎么查？滚动窗口和日历窗口差在哪？ | 每日面试问答</title>
+    <link rel="stylesheet" href="../style.css">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&family=Noto+Sans+SC:wght@400;500;600;700&display=swap" rel="stylesheet">
+</head>
+<body>
+    <header class="site-header">
+        <div class="container">
+            <a href="../index.html" class="logo">
+                <span class="logo-icon">&#x25C7;</span>
+            </a>
+            <span class="header-date">2026-12-12</span>
+        </div>
+    </header>
+
+    <main class="container">
+        <article class="problem-card">
+            <header class="problem-header">
+                <div class="problem-meta">
+                    <span class="problem-id">#101</span>
+                    <span class="problem-type tag-metric">指标体系</span>
+                    <span class="problem-difficulty difficulty-medium">中等</span>
+                </div>
+                <h1 class="problem-title">周活是自然周一到周日，还是最近 7 天？两个看板对不上怎么查？滚动窗口和日历窗口差在哪？</h1>
+                <div class="topic-row"><span class="topic-chip">滚动窗口</span><span class="topic-chip">自然周</span><span class="topic-chip">WAU</span><span class="topic-chip">窗口对齐</span><span class="topic-chip">口径</span></div>
+            </header>
+
+            <section class="section">
+                <h2 class="section-title">
+                    <span class="section-icon">&#x1F3AF;</span>
+                    考察意图
+                </h2>
+                <div class="problem-description">
+                    <p>考察候选人会不会把「周活 / 月活」当成一个大家都懂的数，还是能先锁窗口类型：自然历对齐，还是 as-of 往回滚 N 天。两个看板差几个点，要先对窗口、时区、周起始日和不完整周期，再怀疑实现。只会背 DAU/MAU、把近 7 日去重直接叫 WAU，或拿还没过完的本周去环比上周，这题就浅了。</p>
+                </div>
+            </section>
+
+            <section class="section">
+                <h2 class="section-title">
+                    <span class="section-icon">&#x1F4D0;</span>
+                    回答框架
+                </h2>
+                <div class="framework-box">
+                    <ol class="answer-framework"><li>先钉窗口类型：日历窗对齐自然日 / 周 / 月；滚动窗是截止某一天往前 N 个完整时间单位。</li><li>点破对不上：自然周 WAU ≠ 近 7 日去重活跃；月至今 MTD ≠ 近 30 日；名字都叫「周活」公式完全不同。</li><li>锁边界：业务时区、周从周几起、当前未完周期进不进对比、去重键和活跃定义跟 DAU 那题对齐。</li><li>选型：经营复盘、财务、OKR 用日历窗；趋势、告警、实验观察窗用滚动窗。两套并存必须起不同名字。</li><li>收口：涨跌先问「比的是哪一种窗」；不完整周禁止环比；跨滚动窗的 COUNT DISTINCT 要预聚合，禁止每天扫七天明细装没看见。</li></ol>
+                </div>
+            </section>
+
+            <section class="section highlight-box">
+                <h2 class="section-title">
+                    <span class="section-icon">&#x1F4AC;</span>
+                    参考答案（口述版）
+                </h2>
+                <div class="answer-body">
+                    <p>一句话：日历窗口按自然历切块，滚动窗口按 as-of 往回数固定长度。周活如果没写清，一个看板是周一到周日去重，另一个是「最近 7 天」去重，数字对不上是口径，不是 SQL 写错。先对窗口类型，再对实现。</p>
+<p><strong>先把两套窗钉死，面试分开讲。</strong></p>
+<ul><li><strong>日历窗（calendar / 自然窗）</strong>：对齐业务日历。自然日 00:00–24:00，自然周常见周一 00:00 到下周一 00:00（也有人从周日切），自然月 1 号到下月 1 号。长度会变：2 月 28 或 29 天，年末可能出现第 53 周。问的是「这个经营周期发生了什么」，方便和财务、排班、大促档期说话。</li><li><strong>滚动窗（rolling / trailing）</strong>：给定 as-of 日期 D，取 <code>[D-N+1, D]</code> 这 N 个完整日（或小时）。近 7 日活跃、近 28 日活跃、滚动 30 日 GMV，长度固定，曲线更平滑，每天都有一个点，不依赖「今天是不是周一」。问的是「截止今天，最近这一段怎么样」。</li></ul>
+<p>口令：日历窗对齐日历格子；滚动窗对齐固定长度。WAU 默认应是日历周，近 7 日活跃应叫「近 7 日去重活跃」或 rolling-7 unique users，不要都叫周活。</p>
+<p><strong>两个看板对不上，按这张清单查，不要先改 SQL。</strong><br>- 一个是自然周（Mon–Sun），一个是 rolling 7 日：周三看，自然周只覆盖 3 天，滚动覆盖完整 7 天，人数差一截是必然的。<br>- 一个是自然月，一个是近 30 日：3 号的 MTD 只有 3 天，近 30 日有 30 天。<br>- 周起始日：产品用周一，广告平台用周日，ISO 周和美国周会对不齐。<br>- 时区：UTC 切日 vs 业务时区（中国 UTC+8），凌晨活跃会被算进前一天或后一天。<br>- 活跃定义 / 去重键没对齐：启动 vs 关键行为，设备 vs 账号——那是 DAU 那题，但窗口争议里经常混进来。<br>- 未完周期：本周、本月还在进行中，拿去环比上一个完整周期，一定偏低。</p>
+<p>口述自然周 WAU：</p>
+<pre><code>-- 业务时区已把 dt 切成自然日；周从周一起（ISO）
+SELECT
+  date_trunc('week', dt) AS week_start,  -- Postgres：周一；Hive 要自己对齐
+  COUNT(DISTINCT user_id) AS wau
+FROM user_active
+WHERE dt &gt;= DATE '2026-12-07' AND dt &lt; DATE '2026-12-14'
+GROUP BY 1;</code></pre>
+<p>Hive / Spark 没有统一的 week 起点，必须自己钉：</p>
+<pre><code>-- 把任意 dt 映射到本周周一（假设 dt 已是业务时区日期）
+SELECT
+  date_sub(dt, pmod(datediff(dt, DATE '1970-01-05'), 7)) AS week_start,
+  -- 1970-01-05 是周一；pmod(...,7)=0 表示周一
+  COUNT(DISTINCT user_id) AS wau
+FROM user_active
+WHERE dt &gt;= DATE '2026-12-07' AND dt &lt; DATE '2026-12-14'
+GROUP BY 1;</code></pre>
+<p>口述滚动 7 日（每个 as-of 一天一个点）：</p>
+<pre><code>-- 截止 as_of 的近 7 日去重活跃（含当天）
+-- 区间是 [as_of-6, as_of]，一共 7 个自然日
+SELECT COUNT(DISTINCT user_id) AS rolling_7d_active
+FROM user_active
+WHERE dt BETWEEN as_of - INTERVAL '6' DAY AND as_of;</code></pre>
+<p>注意：<code>INTERVAL '7' DAY</code> 从昨天往回再数 7 天会变成 8 天或漏当天，说明书要写「含 as_of、长度 N，用 BETWEEN as_of-(N-1) AND as_of」。</p>
+<p><strong>和相邻题划界，这是加分点。</strong><br>- <strong>DAU/MAU (#23)</strong>：锁的是活跃定义、去重键、自然日/自然月。本题把那句「滚动 24h/30d 要另说」展开：滚动活跃 ≠ 日历活跃，黏性比 DAU/MAU 默认用自然月，不要拿 rolling-30 当 MAU 去除。<br>- <strong>同比环比 (#38)</strong>：比的是两个已经定义好的周期怎么对齐。本题先决定周期本身是日历还是滚动；不完整周拿去环比，是窗口题不是 LAG 题。<br>- <strong>复购窗口 (#94)</strong>：复购也有自然月 vs 滚动 30 日，原则相同——两套并存起两个名字。<br>- <strong>可加性 (#73)</strong>：日历周 WAU 不能把 7 个 DAU 加总；滚动 7 日去重更不能把 7 天 DAU SUM。都是 COUNT DISTINCT，跨切片必须回明细重算。<br>- <strong>窗口帧 (#85)</strong>：SQL 里 ROWS 6 PRECEDING 是行帧，不是「近 7 个自然日」——缺勤日、补日历的坑在那题；本题讲的是指标口径上的窗，不是单条 SQL 的帧。</p>
+<p><strong>怎么选，不要神化某一种。</strong><br>- 周会、月报、OKR、和财务对账：日历窗。老板问的是「这周」「这月」。<br>- 日常监控、异常告警、实验观察窗、要每天都有点的趋势图：滚动窗。避免「周一才有数、周三看着本周很差」。<br>- 两套都要：标题写死「自然周 WAU」和「近 7 日去重活跃」，禁止一个指标 ID 两套公式做环比。<br>- 滚动窗的 N 要对齐产品周期：周产品用 7，内容/工具常用 7 和 28（避开 30 日和自然月打架）；不要无脑 30。</p>
+<p><strong>不完整周期是高压线。</strong> 周三 15 点看「本周 WAU」对「上周 WAU」，本周只走了 3 天，必低。处理：<br>1. 经营看板默认只对比<strong>已关闭</strong>的周/月；本周显示但打「进行中」、不做环比。<br>2. 必须年内看到「这周怎么样」，用<strong>滚动 7 日</strong>或「本周已过天数 vs 上周同一进度」（WoW same-progress：本周一到周三 vs 上周一到周三）。<br>3. 禁止把进行中的 MTD 年化成「预计全月」当正式数，除非模型写进说明书。</p>
+<p><strong>实现别装看不见成本。</strong> 每天对每个 as_of 扫近 7 日明细做 COUNT DISTINCT，是 7 倍明细扫描。常用三招：① 日活明细 <code>user_id × dt</code> 先物化（DAU 那题的表），滚动窗只扫 7 天活跃行不是全事件；② 近似用 HyperLogLog / bitmap 按日合并，看板趋势够用，财务和 OKR 仍用精确日历窗；③ 预计算每个 dt 的 rolling_7d，写表而不是看板现场算。精确滚动去重不能靠 7 个 DAU 相加。</p>
+<p>口述案例：增长周报 WAU 120 万，实时大盘「近 7 日活跃」145 万。对清单：周报是上一个完整自然周（已关闭），大盘是今天往回 7 天且含周末高峰；再对周起始——周报周一到周日，广告后台周日到周六。对齐窗口后天数吻合。不是埋点丢了。</p>
+<p>收尾：面试官要听「日历窗对齐格子、滚动窗对齐固定长度 → 周活和近 7 日不是同一个数 → 对不上先对窗口/时区/周起始/是否完整周期 → 经营用日历、趋势用滚动，两套不同名」。能主动说不完整周禁止环比，这题就过了。</p>
+                </div>
+            </section>
+
+            <section class="section">
+                <h2 class="section-title">
+                    <span class="section-icon">&#x1F50D;</span>
+                    关键词
+                </h2>
+                <div class="keyword-row"><span class="keyword-chip">滚动窗口</span><span class="keyword-chip">日历窗口</span><span class="keyword-chip">自然周</span><span class="keyword-chip">WAU</span><span class="keyword-chip">不完整周期</span><span class="keyword-chip">窗口对齐</span></div>
+            </section>
+
+            <section class="section">
+                <h2 class="section-title">
+                    <span class="section-icon">&#x1F4AD;</span>
+                    面试官可能的追问
+                </h2>
+                <div class="followups">
+                    <div class="followup-item">
+            <h4>追问 1：今天周三，本周 WAU 比上周低 40%，算变差吗？必须给老板看「这周怎么样」怎么报？</h4>
+            <div class="followup-answer"><p>不算变差，这是不完整周期。上周是 7 个自然日去重，本周到周三只有 3 天，人数低是窗短了。经营结论只拿已关闭周对比。必须看这周：① 近 7 日去重活跃（长度固定）；② 进度对齐：本周一至周三 vs 上周一至周三、去年同周同一进度；③ 把本周 DAU 曲线叠在上周同一进度上，看的是形态不是一个残缺的 WAU。禁止把进行中 WAU 直接做 WoW%，也禁止按 3/7 把人数线性外推——去重不是均匀的，周末会补人。</p></div>
+        </div>
+<div class="followup-item">
+            <h4>追问 2：每天算近 7 日 COUNT DISTINCT 太贵，能不能把 7 天 DAU 加起来？bitmap / HLL 能当正式周活吗？</h4>
+            <div class="followup-answer"><p>不能把 7 天 DAU 相加，那是人次不是人数，同一人来 5 天会被计 5 次。近似：按日维护 bitmap 或 HLL，滚动合并 7 个日桶，趋势和告警够用，误差要写进说明书。正式 WAU / 自然月 MAU / 和财务对账的人数，用精确 COUNT DISTINCT，可以只对已关闭的日历窗算一次，成本远低于每天滚动精确去重。实践是两套：滚动近似供大盘，日历精确供周报。HLL 不能单独当 OKR 关门数。</p></div>
+        </div>
+<div class="followup-item">
+            <h4>追问 3：周从周几开始、时区、年末第 53 周、2 月 28/29，怎么写进指标说明书？滚动 30 日和自然月能做同比吗？</h4>
+            <div class="followup-answer"><p>说明书固定四件事：① 时区（业务时区切 dt，禁止报表层再转一次）；② 周起始（ISO 周一还是周日，和谁对齐写死）；③ 未完周期是否展示、是否允许环比（默认否）；④ 年末 ISO 第 53 周单独标注，不要和「第 1 周」硬接做环比。2 月对 3 月、28 天对 31 天，日历月长度不同，环比要声明「不对齐天数」或改用滚动 28 日。滚动 30 日不要叫月活，也不能直接对自然月做同比——一个长度固定、一个跟历法走，基数不同。同比用去年同日历周/月，或滚动窗对「去年同一 as-of 的滚动窗」。闰年 2 月 29：去年没有这一天，同比要么对齐到 2 月 28，要么用滚动 365/364，写进说明书，禁止 silently skip。</p></div>
+        </div>
+                </div>
+            </section>
+
+            <section class="section pitfalls-section">
+                <h2 class="section-title">
+                    <span class="section-icon">&#x26A0;&#xFE0F;</span>
+                    常见踩坑
+                </h2>
+                <div class="pitfalls">
+                    <ul class="pitfall-list"><li>把近 7 日去重活跃直接叫 WAU，和自然周周报做环比</li><li>周三拿本周 WAU 对比上周完整周，把窗口长度差当成业务下跌</li><li>周起始日一个用周一、一个用周日，两个「周活」永远对不齐</li><li>dt 按 UTC 切、看板按北京时间看，凌晨活跃算进不同的天和周</li><li>把 7 天 DAU 相加当近 7 日人数，把人次当成去重人数</li><li>MTD、近 30 日、自然月三个数共用一个「月活」名字</li><li>用 ROWS 6 PRECEDING 冒充近 7 个自然日，缺勤日把窗口缩短</li><li>滚动窗用 HLL 近似却拿去关 OKR，误差被当成增长</li></ul>
+                </div>
+            </section>
+
+            <section class="section anchor-section">
+                <h2 class="section-title">
+                    <span class="section-icon">&#x1F9E0;</span>
+                    记忆锚点
+                </h2>
+                <blockquote class="anchor-quote">日历窗对齐自然格子，滚动窗对齐固定长度；周活不是近 7 日，对不上先对窗口，不完整周禁止拿去环比。</blockquote>
+            </section>
+        </article>
+    </main>
+
+    <footer class="site-footer">
+        <div class="container">
+            <p>每日面试问答 &mdash; 用结构化口述，把「知道名词」练成「答得出深度」</p>
+            <p class="footer-meta">基于 <a href="https://github.com/czh55/daily_meet_question">daily_meet_question</a> · Cursor Automations 自动生成</p>
+        </div>
+    </footer>
+</body>
+</html>
