@@ -604,5 +604,11 @@
     "slug": "metric-calendar-vs-rolling-window",
     "title": "周活是自然周一到周日，还是最近 7 天？两个看板对不上怎么查？滚动窗口和日历窗口差在哪？",
     "category": "指标体系"
+  },
+  {
+    "date": "2026-12-13",
+    "slug": "dq-completeness-partition-null-volume",
+    "title": "任务绿了、分区目录也在，怎么证明今天的数是完整的？缺分区、必填空了、行数少，完整性规则怎么设？",
+    "category": "数据质量"
   }
 ]
