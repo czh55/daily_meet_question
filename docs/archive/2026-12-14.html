@@ -1,0 +1,165 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>作业 200 个 task，写出 2 万个小文件；或者 1 个 task 跑一夜。repartition 和 coalesce 怎么选？跟写表 partitionBy 是一回事吗？ | 每日面试问答</title>
+    <link rel="stylesheet" href="../style.css">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&family=Noto+Sans+SC:wght@400;500;600;700&display=swap" rel="stylesheet">
+</head>
+<body>
+    <header class="site-header">
+        <div class="container">
+            <a href="../index.html" class="logo">
+                <span class="logo-icon">&#x25C7;</span>
+            </a>
+            <span class="header-date">2026-12-14</span>
+        </div>
+    </header>
+
+    <main class="container">
+        <article class="problem-card">
+            <header class="problem-header">
+                <div class="problem-meta">
+                    <span class="problem-id">#103</span>
+                    <span class="problem-type tag-bigdata">大数据计算</span>
+                    <span class="problem-difficulty difficulty-medium">中等</span>
+                </div>
+                <h1 class="problem-title">作业 200 个 task，写出 2 万个小文件；或者 1 个 task 跑一夜。repartition 和 coalesce 怎么选？跟写表 partitionBy 是一回事吗？</h1>
+                <div class="topic-row"><span class="topic-chip">repartition</span><span class="topic-chip">coalesce</span><span class="topic-chip">partitionBy</span><span class="topic-chip">计算分区</span><span class="topic-chip">表分区</span></div>
+            </header>
+
+            <section class="section">
+                <h2 class="section-title">
+                    <span class="section-icon">&#x1F3AF;</span>
+                    考察意图
+                </h2>
+                <div class="problem-description">
+                    <p>考察候选人会不会把 Spark 的「计算分区」和「表分区」混成一个词。要讲清 repartition 会 Shuffle、可增可减、可按列打散；coalesce 尽量不 Shuffle、只能减、不重新打散；partitionBy 是写盘目录布局，不改当时有几个 task。只会说「把 shuffle.partitions 调大」或「最后 coalesce(1)」，这题就浅了。</p>
+                </div>
+            </section>
+
+            <section class="section">
+                <h2 class="section-title">
+                    <span class="section-icon">&#x1F4D0;</span>
+                    回答框架
+                </h2>
+                <div class="framework-box">
+                    <ol class="answer-framework"><li>先拆两套分区：计算分区=有几个 task（并行度）；表分区=落盘目录（Hive/Iceberg 的 dt=），服务裁剪。</li><li>点破 repartition：宽依赖，全量 Shuffle，可增可减；无列是 round-robin，有列按 hash/range 对齐键。</li><li>点破 coalesce：窄依赖合并，只能减并行度，不重新发牌，热分区还是热的。</li><li>点破 partitionBy：只改写路径的目录；文件数≈每个分区值上的计算分区数，动态分区会放大。</li><li>收口：先定单 task 目标体积，再选武器；写侧控文件用 repartition(n, 分区列)，禁止无脑 coalesce(1)。</li></ol>
+                </div>
+            </section>
+
+            <section class="section highlight-box">
+                <h2 class="section-title">
+                    <span class="section-icon">&#x1F4AC;</span>
+                    参考答案（口述版）
+                </h2>
+                <div class="answer-body">
+                    <p>一句话：Spark 里有两套「分区」。计算分区决定有几个 task；表分区决定货放在哪几个目录。repartition 愿意交 Shuffle 税，重新发牌，可增可减、可按列打散；coalesce 尽量不搬数据，把相邻瘦分区捏在一起，只能减、不打散；partitionBy 只改写出来的目录，不改当时有几个工人。</p>
+<p><strong>开口先拆两套分区，混在一起这题就没了。</strong><br>- <strong>计算分区</strong>：DataFrame / RDD 有多少个 partition，这个 Stage 就有多少个 task。看 <code>df.rdd.getNumPartitions()</code>，或 Spark UI 里 Stage 的 Tasks 数。读 200 个文件，默认大约 200 个计算分区；Shuffle 之后变成 <code>spark.sql.shuffle.partitions</code>（默认 200）那么多个。<br>- <strong>表分区</strong>：Hive / Iceberg 的 <code>dt=2026-12-14/city=bj/</code> 这种目录。它服务分区裁剪：<code>WHERE dt='2026-12-14'</code> 可以不扫别的天。<strong>目录个数 ≠ task 个数</strong>。一个 dt 目录里如果躺了 2000 个文件，你会有约 2000 个读 task。</p>
+<p>口令：计算分区 = 有几个工人；表分区 = 货放在哪几个仓库。调工人用 <code>repartition</code> / <code>coalesce</code>；调仓库用 <code>partitionBy</code> 和表 DDL。</p>
+<p><strong>repartition：交 Shuffle 税，换重新发牌。</strong> 这是宽依赖，Stage 会切开。</p>
+<pre><code># 1) 无列：round-robin 打成 N 份，可增可减
+df.repartition(400)
+
+# 2) 有列：按 hash(user_id) 进分区，同一 user 进同一分区
+df.repartition(200, "user_id")
+
+# 3) 按范围：时间/有序键更适合，避免 hash 把同一天打散到 400 个文件
+df.repartitionByRange(40, "dt")</code></pre>
+<p>什么时候该用：<br>1. <strong>并行度太低</strong>：1 个 task 啃 20GB，跑一夜或 Executor OOM。目标是单 task 大约 128～256MB，按输入体积反推 N。<br>2. <strong>要按键对齐</strong>：后面有按 <code>user_id</code> 的窗口、聚合、Join，先 <code>repartition("user_id")</code>，后续同 key 操作可以待在同一分区（仍可能再 Shuffle，但计划更稳、倾斜更好观察）。<br>3. <strong>要打散「无键」的数据倾斜</strong>：无列 round-robin 能把大分区拆开。<strong>按热 key 自己做 <code>repartition(热列)</code> 会更糟</strong>——hash 后热 key 仍进同一个分区，和 Shuffle 倾斜那题是同一根因，要加盐。</p>
+<p>代价：全量网络 + 磁盘 + 序列化。不要在循环里每次 <code>filter</code> 完都 <code>repartition</code>，税交了又交。</p>
+<p><strong>coalesce：把瘦的捏在一起，尽量不搬。</strong> 默认 <code>shuffle=false</code>，是窄依赖。</p>
+<pre><code># 只能减：200 个分区合成 10 个；不能用 coalesce(400) 增加并行度
+df.coalesce(10)
+
+# 全表收成 1 个 task、写出 1 个文件——只给小结果集
+df.coalesce(1).write.parquet(path)</code></pre>
+<p>规则：<br>- <strong>只能减少</strong>分区数。想从 10 扩到 200，必须 <code>repartition(200)</code>。<br>- <strong>不重新按键打散</strong>。原来 199 个瘦分区 + 1 个热分区，<code>coalesce(10)</code> 之后热的还在那个 task 上，只是旁边粘了几个瘦的。倾斜还在。<br>- <strong>尽量不 Shuffle</strong>：同一 Executor 上的分区直接合成一个 task。数据已经均匀、只是文件/task 太多时，这是便宜的减并行。<br>- <strong><code>coalesce(1)</code> 是高压线</strong>：GB 级以上会把整个 Stage 收成单核，Driver/Executor 都可能炸，写出单文件也救不了 OOM。交数给对方、确知结果 &lt; 几百 MB 才能用。</p>
+<p>口令：均匀且只需减少 → coalesce 更便宜；要打散、要对齐键、要增加 → 必须 repartition。</p>
+<p><strong>partitionBy：写盘时建目录，不是调并行度。</strong></p>
+<pre><code># 错觉：以为 partitionBy("dt") 会让每天一个 task
+df.write.mode("overwrite").partitionBy("dt").parquet(path)
+
+# 实际：文件数 ≈ 每个分区值上的计算分区数
+# 200 个 task × 365 个 dt 值 → 最坏 7.3 万个小文件（空分区不写，但仍是灾难）</code></pre>
+<p>这就是小文件那题最常见的来源：动态分区写入 = 计算分区 × 分区组合。修法在<strong>写前先把计算分区按表分区列对齐</strong>：</p>
+<pre><code># 每个 dt 大约 8 个文件，而不是 200 个
+(df.repartition(8, "dt")
+   .write.mode("overwrite")
+   .partitionBy("dt")
+   .parquet(path))
+
+# 时间列更应用 range，避免同一天被 hash 打到 8 个无关 executor 再写出 8 份
+(df.repartitionByRange(8, "dt")
+   .write.mode("overwrite")
+   .partitionBy("dt")
+   .parquet(path))</code></pre>
+<p>Iceberg / Hudi 有 rewrite / compact，那是读侧或后台治理；<strong>当天作业仍应在写侧把文件数写对</strong>，不要依赖第二天 compact 救命。<code>insertOverwrite</code> 动态分区覆盖解决的是「覆盖哪些 dt」，不解决每个 dt 里有多少文件。</p>
+<p><strong>怎么选，按事故说，不要背 API。</strong><br>1. <strong>1 个 task 跑一夜 / 单分区 OOM</strong>：计算分区太少或热 key → <code>repartition(N)</code> 或加盐，不是加堆。<br>2. <strong>2 万个 1MB 文件、NameNode 哭</strong>：计算分区 × 动态分区放大 → 写前 <code>repartition(n, 分区列)</code>；小结果才 <code>coalesce</code>。<br>3. <strong>Join / 窗口前想把同 key 放一起</strong>：要重新发牌 → <code>repartition("key")</code>，禁止 coalesce。<br>4. <strong>Shuffle 后 200 个分区里 180 个几乎空</strong>：默认 200 对小数据太碎 → AQE 合并分区，或把 <code>spark.sql.shuffle.partitions</code> 按体积估。<br>5. <strong>只要把已经均匀的 200 份合成 20 份</strong>：不需要打散 → <code>coalesce(20)</code>，少交 Shuffle 税。</p>
+<p>单 task 目标体积口述：<code>目标分区数 ≈ 数据量 / 128MB</code>。10GB 大约 80 个，不要 2000 个，也不要 2 个。每核 execution 内存也要撑得住（OOM 那题：4g × 0.6 / 4 核只有几百 MB）。</p>
+<p><strong>和相邻题划界，面试主动说。</strong><br>- <strong>窄依赖 / 宽依赖 (#26)</strong>：repartition 切 Stage；<code>coalesce(shuffle=false)</code> 不切。Stage 数突然变多，先看是不是多了一记 repartition。<br>- <strong>小文件 (#46)</strong>：讲危害和 compact。本题是写侧具体旋钮：文件数从哪来、repartition 列怎么选。<br>- <strong>AQE (#75)</strong>：Shuffle 之后按真实体积合并过细分区，相当于运行中的 coalesce，不是你代码里那句 <code>coalesce</code>。advisory partition size 调到 512MB 要同时看每核内存。<br>- <strong>Driver / Executor OOM (#96)</strong>：单分区过大该拆计算分区；<code>coalesce(1)</code> 和 <code>collect</code> 一样能把 Driver/单 Executor 送走。<br>- <strong>Shuffle 倾斜 (#9)</strong>：按热列 <code>repartition(热列)</code> 等于把火堆到一个 task。打散用无列 round-robin 或加盐。<br>- <strong>广播 Join (#36)</strong>：小表广播省的是大表 Shuffle，不能用「把大表 repartition 成很多份」代替广播决策。</p>
+<p>口述案例：支付 DWD 按 <code>dt</code> 动态分区写出，上游 200 个计算分区，一年回刷 365 天，NameNode RPC 被小文件打满。改成写前 <code>repartition(8, "dt")</code> + <code>partitionBy("dt")</code>，每个 dt 约 8 个 200MB 级文件，作业变慢半分钟（多一次 Shuffle），但下游读从 7 万 split 降到约 3000。另一例：有人看 task 太多，在 Join 前 <code>coalesce(20)</code>，热商户所在分区被原样留下，那 1 个 task 从 40 分钟变成 2 小时——该 <code>repartition</code> 加盐，不是 coalesce。</p>
+<p>收尾：面试官要听「先拆计算分区和表分区 → repartition 会 Shuffle 可打散可增减 → coalesce 只合并不打散 → partitionBy 只改目录，文件数还看计算分区」。能主动说动态分区会把 task 数乘到文件数、禁止 coalesce(1) 救小文件，这题就过了。</p>
+                </div>
+            </section>
+
+            <section class="section">
+                <h2 class="section-title">
+                    <span class="section-icon">&#x1F50D;</span>
+                    关键词
+                </h2>
+                <div class="keyword-row"><span class="keyword-chip">repartition</span><span class="keyword-chip">coalesce</span><span class="keyword-chip">partitionBy</span><span class="keyword-chip">计算分区</span><span class="keyword-chip">表分区</span><span class="keyword-chip">动态分区小文件</span></div>
+            </section>
+
+            <section class="section">
+                <h2 class="section-title">
+                    <span class="section-icon">&#x1F4AD;</span>
+                    面试官可能的追问
+                </h2>
+                <div class="followups">
+                    <div class="followup-item">
+            <h4>追问 1：coalesce(10) 之后那个最慢的 task 还是最慢，为什么？想增加并行度为什么 coalesce(400) 没用？</h4>
+            <div class="followup-answer"><p>coalesce 默认不 Shuffle，只是把现有分区的句柄捏成更少的 task：相邻的瘦分区粘在一起，热分区没有被切开，也没有把行按键重新 hash。所以最热的那份数据还在原来那个 worker 上，只是旁边可能多粘了几个空壳，更慢而不是更匀。<code>coalesce(400)</code> 在现有 200 个分区上是空操作（目标不能大于当前分区数，Spark 会留下 200）；要增加必须 <code>repartition(400)</code>，这会全量 Shuffle。想打散热 key：无列 round-robin，或加盐后按盐列 repartition，不要 coalesce，也不要按热列本身 hash。</p></div>
+        </div>
+<div class="followup-item">
+            <h4>追问 2：200 个 task 写 partitionBy(dt, city)，大概会出多少文件？repartition("dt") 和 partitionBy("dt") 为什么要一起用？Iceberg rewrite 能代替写侧治理吗？</h4>
+            <div class="followup-answer"><p>上界是「计算分区数 × 实际出现的分区组合数」。200 task × 365 天 × 50 城 ≈ 365 万，空组合不写，但热门城×天天仍是几十万小文件。<code>partitionBy</code> 只决定目录树，每个 task 在它碰到的每个组合下都会落一个文件。<code>repartition(n, "dt")</code> 或 <code>repartitionByRange(n, "dt")</code> 先让同一 dt 的行集中到约 n 个计算分区，再 <code>partitionBy("dt")</code>，每个 dt 大约 n 个文件。只 repartition 不 partitionBy：文件少了但全堆在一个目录，裁剪没了。只 partitionBy 不 repartition：目录对了，每个目录里仍有最多 200 个碎片。Iceberg rewrite/compact 是后台还债，不能当当天 SLA 的一部分：写作业已经把 NameNode 和下游当日读打爆了。写侧把文件数写对，compact 留给历史回刷和流式小批。</p></div>
+        </div>
+<div class="followup-item">
+            <h4>追问 3：spark.sql.shuffle.partitions、AQE coalescing、代码里的 repartition，谁说了算？看并行度应该看哪一层？</h4>
+            <div class="followup-answer"><p>三层，从底到现场：① <code>spark.sql.shuffle.partitions</code>（默认 200）是 <strong>没有 AQE、也没有显式 repartition 时</strong>，宽依赖之后的目标分区数。小表也 200，就会碎；大表 200，单分区就过大。② AQE 在 Shuffle 写完后按真实体积合并过细分区、拆倾斜分区，最终 task 数以 UI 上 AdaptiveSparkPlan 为准，不是配置原值。③ 代码 <code>df.repartition(N)</code> / <code>repartition(cols)</code> 是显式宽依赖，会再切一个 Stage，N 就是下一 Stage 的分区数，AQE 仍可能再调后继 Shuffle。看并行度：<code>getNumPartitions()</code> 看当前 DF 计划上的数；真正跑起来看 Spark UI 该 Stage 的 Tasks 和每个 task 的 Input/Shuffle Read。配置、代码、AQE 三套同时在，以 UI 为准。不要只改 shuffle.partitions 却在 SQL 里写了 <code>DISTRIBUTE BY</code> / <code>repartition</code>，两套会打架。</p></div>
+        </div>
+                </div>
+            </section>
+
+            <section class="section pitfalls-section">
+                <h2 class="section-title">
+                    <span class="section-icon">&#x26A0;&#xFE0F;</span>
+                    常见踩坑
+                </h2>
+                <div class="pitfalls">
+                    <ul class="pitfall-list"><li>把计算分区和 Hive/Iceberg 表分区当成一回事，调 partitionBy 指望 task 数变少</li><li>用 coalesce 当 repartition 的便宜版，按 user_id「打散」，热 key 纹丝不动</li><li>coalesce(1) 救小文件，把 GB 级 Stage 收成单核，OOM 或跑一夜</li><li>想增加并行度却写 coalesce(400)，分区数加不上去还不报错得明显</li><li>200 个 task 直接动态分区写入，文件数按分区组合相乘，下游和 NameNode 一起炸</li><li>在循环里每次 filter 后 repartition，Shuffle 税重复交</li><li>按倾斜列本身 repartition(热列)，等于把火堆到一个 task</li><li>只改 spark.sql.shuffle.partitions，忽略代码里的 repartition 和 AQE 才是现场并行度</li></ul>
+                </div>
+            </section>
+
+            <section class="section anchor-section">
+                <h2 class="section-title">
+                    <span class="section-icon">&#x1F9E0;</span>
+                    记忆锚点
+                </h2>
+                <blockquote class="anchor-quote">计算分区管有几个 task，表分区管目录怎么切；repartition 会 Shuffle 可打散可增减，coalesce 只合并不打散，partitionBy 不改并行度。</blockquote>
+            </section>
+        </article>
+    </main>
+
+    <footer class="site-footer">
+        <div class="container">
+            <p>每日面试问答 &mdash; 用结构化口述，把「知道名词」练成「答得出深度」</p>
+            <p class="footer-meta">基于 <a href="https://github.com/czh55/daily_meet_question">daily_meet_question</a> · Cursor Automations 自动生成</p>
+        </div>
+    </footer>
+</body>
+</html>

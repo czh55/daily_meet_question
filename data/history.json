@@ -610,5 +610,11 @@
     "slug": "dq-completeness-partition-null-volume",
     "title": "任务绿了、分区目录也在，怎么证明今天的数是完整的？缺分区、必填空了、行数少，完整性规则怎么设？",
     "category": "数据质量"
+  },
+  {
+    "date": "2026-12-14",
+    "slug": "spark-repartition-coalesce-partitionby",
+    "title": "作业 200 个 task，写出 2 万个小文件；或者 1 个 task 跑一夜。repartition 和 coalesce 怎么选？跟写表 partitionBy 是一回事吗？",
+    "category": "大数据计算"
   }
 ]
