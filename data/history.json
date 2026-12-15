@@ -616,5 +616,11 @@
     "slug": "spark-repartition-coalesce-partitionby",
     "title": "作业 200 个 task，写出 2 万个小文件；或者 1 个 task 跑一夜。repartition 和 coalesce 怎么选？跟写表 partitionBy 是一回事吗？",
     "category": "大数据计算"
+  },
+  {
+    "date": "2026-12-15",
+    "slug": "ab-orthogonal-layers-overlapping",
+    "title": "十个实验同时在跑，用户又进推荐又进定价，结果还能信吗？流量层和正交分流怎么设计？",
+    "category": "A/B实验"
   }
 ]

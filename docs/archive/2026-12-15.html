@@ -1,0 +1,147 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>十个实验同时在跑，用户又进推荐又进定价，结果还能信吗？流量层和正交分流怎么设计？ | 每日面试问答</title>
+    <link rel="stylesheet" href="../style.css">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&family=Noto+Sans+SC:wght@400;500;600;700&display=swap" rel="stylesheet">
+</head>
+<body>
+    <header class="site-header">
+        <div class="container">
+            <a href="../index.html" class="logo">
+                <span class="logo-icon">&#x25C7;</span>
+            </a>
+            <span class="header-date">2026-12-15</span>
+        </div>
+    </header>
+
+    <main class="container">
+        <article class="problem-card">
+            <header class="problem-header">
+                <div class="problem-meta">
+                    <span class="problem-id">#104</span>
+                    <span class="problem-type tag-ab">A/B实验</span>
+                    <span class="problem-difficulty difficulty-medium">中等</span>
+                </div>
+                <h1 class="problem-title">十个实验同时在跑，用户又进推荐又进定价，结果还能信吗？流量层和正交分流怎么设计？</h1>
+                <div class="topic-row"><span class="topic-chip">流量层</span><span class="topic-chip">正交分流</span><span class="topic-chip">重叠实验</span><span class="topic-chip">交互效应</span><span class="topic-chip">哈希盐</span></div>
+            </header>
+
+            <section class="section">
+                <h2 class="section-title">
+                    <span class="section-icon">&#x1F3AF;</span>
+                    考察意图
+                </h2>
+                <div class="problem-description">
+                    <p>考察候选人会不会把「线上同时跑很多实验」当成实验失败。要讲清流量层是互斥还是正交、正交只保证入组独立不保证效应可加、冲突处理必须进同一层、分析跟各层随机走禁止事后筛交集。只会说「别同时开两个实验」或「把进了两个实验的用户打标再比」，这题就浅了。</p>
+                </div>
+            </section>
+
+            <section class="section">
+                <h2 class="section-title">
+                    <span class="section-icon">&#x1F4D0;</span>
+                    回答框架
+                </h2>
+                <div class="framework-box">
+                    <ol class="answer-framework"><li>先承认规模下必须重叠：串行实验机会成本太大；默认可叠加的小改动用正交层并行。</li><li>点破分流：同一层一份流量、互斥占用；不同层独立哈希盐，入组接近独立，这叫正交。</li><li>何时同层：改同一块 UI、同一价格、会互相污染的处理；何时分层：机制不相交。</li><li>分析：每个实验仍做自己的 ITT；不要筛「同时在 B 里的人」；交互要因子设计或预注册。</li><li>收口：层是流量会计，盐是独立性；独立入组救不了产品打架，打架就进同一层。</li></ol>
+                </div>
+            </section>
+
+            <section class="section highlight-box">
+                <h2 class="section-title">
+                    <span class="section-icon">&#x1F4AC;</span>
+                    参考答案（口述版）
+                </h2>
+                <div class="answer-body">
+                    <p>一句话：线上默认就是很多实验叠在同一些用户上。流量层决定「这份流量能不能同时进两个处理」：同一层互斥，不同层正交。正交只保证入组独立——你进 A 和进 B 几乎不相关；不保证两个处理的效应能加、也不保证产品不打架。分析仍然跟各层自己的随机走，禁止事后把「两个实验都进了的人」拎出来当新对照。</p>
+<p><strong>先把规模现实说清楚，别一开口就「停掉别的实验」。</strong> 大厂同时几十上百个实验是常态。如果所有实验串行，一年只能做十几轮，机会成本比交互偏倚大得多。默认假设：多数改动是小的、机制不相交的，叠在同一用户上，边际效应近似可加。这是工程假设，不是定理——产品会打架的时候，这个假设先死。</p>
+<p>口令：叠不叠加是产品问题，分不分得开是分流问题。两件事别混。</p>
+<p><strong>流量层是流量会计，不是统计魔法。</strong> 一张层表，事先写死：<br>1. <strong>层（layer）</strong>：一块被命名的流量预算。推荐排序层、定价层、Push 文案层、搜词层。每个用户在每一层有一个稳定桶号。<br>2. <strong>同一层互斥</strong>：层内实验按桶区间切分，用户最多进其中一个处理（或该层对照）。两个改价实验抢同一层，就不会出现一个人看见两个价。<br>3. <strong>不同层正交</strong>：用户在推荐层的桶，和在定价层的桶，由<strong>不同的哈希盐</strong>独立抽。于是「进推荐实验」和「进定价实验」接近独立，四个组合（A开B开、A开B关、A关B开、A关B关）都会自然出现。</p>
+<pre><code>import hashlib
+
+def bucket(user_id, layer_salt, n=1000):
+    h = hashlib.md5(f"{user_id}:{layer_salt}".encode()).hexdigest()
+    return int(h, 16) % n
+
+# 推荐层：实验 A 占用 0-99（10%），对照 100-199（10%）
+# 定价层：另一把盐，实验 B 占用 0-99，和推荐层的 0-99 不是同一批人
+rec_bkt = bucket(user_id, "rec_rank_v3")
+price_bkt = bucket(user_id, "price_layer_v1")</code></pre>
+<p>盐必须绑在层上，不要绑在「今天的实验名」上天天换——换盐等于所有用户重新抽签，进组不稳，AA / SRM 会炸。同一层里所有实验共用一把盐，用桶区间切蛋糕；不同层必须换盐，否则两层的桶号完全相同，看起来「分层」其实是同一把刀切两次，正交立刻没了。</p>
+<p><strong>正交 = 入组独立，≠ 效应独立。</strong> 这是面试最容易丢分的一句。<br>- 入组独立：P(进 A | 进 B) ≈ P(进 A)。卡方可检：两层的处理指示做成 2×2 表，期望是分流比的乘积。<br>- 效应可加：A 的 uplift 在 B 开着和关着时一样。这是产品/机制假设。推荐改了排序、定价改了折扣，两刀砍在同一单上，经常<strong>超加或抵消</strong>：折扣让劣质推荐更容易成交，排序实验的 GMV 会被定价实验拖着走。<br>- 所以：正交分流解决的是「对照被另一个实验的入组偏掉」；解决不了「两个处理打在同一个决策上」。后者要<strong>进同一层互斥</strong>，或开因子实验专门估交互。</p>
+<p><strong>何时必须同一层（互斥），何时可以正交叠。</strong><br>必须互斥：<br>1. 同一决策出口：两个实验都改结算价、都改首页第一坑、都改支付按钮文案。用户只能看见一个世界。<br>2. 会直接污染对方指标：A 把对照的价格也改了，B 的对照不再是「什么都没做」。<br>3. 合规/体验红线：同一人不能同时收到两套隐私协议、两套利息。<br>可以正交：<br>1. 机制离得远：Push 文案 × 搜索相关性、广告素材 × 会员权益。<br>2. 预注册认为交互可忽略，且主指标不是同一条漏斗的同一格。<br>拿不准就互斥。互斥贵在流量（两实验分蛋糕，功效各砍半），便宜在解释；正交贵在解释（要赌可加），便宜在功效。</p>
+<p><strong>分析跟各层自己的随机走，不要事后造一个新实验。</strong> 实验 A 的 ITT：这一层被分到处理的人 vs 这一层被分到对照的人，<strong>不管他们在别的层进了谁</strong>。别的层的处理在两边都应出现，且频率接近——这正是正交要买到的东西：另一个实验是背景噪声，两边都被洒到。</p>
+<p>高压线：</p>
+<pre><code>-- 错：只分析「同时进了 B」的人，看 A 的效果
+WHERE a_bucket BETWEEN 0 AND 99     -- A 处理
+  AND b_bucket BETWEEN 0 AND 99     -- 又进了 B</code></pre>
+<p>这和触发分析那题是同一类内生：进 B 可能被 A 改变（A 让你更可能点进定价页），筛交集等于用处理去挑样本。即使得 B 的入组和 A 独立，筛完之后你估的也是「A 在 B 处理人群里的效果」，不是预注册的总体 ITT，功效和外部有效性都变了。要看交互，用因子：四格都留着，估 A、B、A×B 三个量，样本量和多重比较按因子实验重算，不要从两个独立实验的报表里事后掏。</p>
+<p>稀释：正交之后，A 的处理组里大约有 p_B 的人同时也在 B 的处理里。如果你心里想的是「纯 A」，实际估到的是「A + 背景里混着 B」。这不是 bug，是你选择重叠的代价。真要纯 A，把 B 拉进同一层互斥，或开一个谁都不叠的独占层——独占层极贵，留给主航道大改。</p>
+<p><strong>工程上还会踩的坑，面试主动说。</strong><br>1. <strong>盐复用</strong>：两层 <code>hash(user_id)</code> 都不加盐，桶号相同，正交名存实亡，两个「独立」实验其实是同一批人。<br>2. <strong>随机单元不一致</strong>：A 按 user_id 分，B 按 device_id 分，登录前后设备合并，SRM 和干扰一起至（SUTVA / SRM 两题）。层的哈希键必须等于该层实验的随机单元。<br>3. <strong>请求级乱跳</strong>：每次请求 <code>rand()</code> 而不是粘性哈希，同一用户又进处理又进对照，分析单元碎了。<br>4. <strong>层爆炸没有预算表</strong>：人人开新层，主指标被十几层处理同时推，AA 在生产流量上漂，归因时谁都说是自己的。平台要有层目录、占用到期、核心漏斗层限额。<br>5. <strong>用剩余 1% 当所有实验的共用对照</strong>：那 1% 和其他 99% 在「有没有进任何实验」上已经不同，不是任何一个实验的合法对照。对照必须在本层、按本实验的桶切。</p>
+<p><strong>和邻近几题划界。</strong><br>- <strong>基础显著 / 样本量 (#7 / #27)</strong>：单实验怎么检、怎么算 n。本题是很多实验如何共享用户还不把对照弄脏。<br>- <strong>SRM (#41)</strong>：分流比不对先停。正交坏掉（盐复用、单元不一致）会表现为两层赋值相关，不一定表现为单实验 SRM。两层 2×2 卡方要进平台体检。<br>- <strong>SUTVA / 溢出 (#83)</strong>：邻居被处理污染对照。本题是<strong>自己</strong>同时被另一个实验处理。溢出靠切断通道或 cluster；打架靠同层互斥。<br>- <strong>触发分析 (#90)</strong>：不要按曝光筛人。本题不要按「进了另一个实验」筛人。<br>- <strong>多重比较 (#97)</strong>：很多指标。本题是很多实验。两轴会乘：十个重叠实验 × 十个指标，探索池更脏；每个实验仍只认自己的预注册主指标。<br>- <strong>AA (#76)</strong>：新层上线先空跑，看桶是否均匀、与邻层是否独立。</p>
+<p>口述例子：推荐改排序、营销改满减，两个实验分属推荐层和促销层，正交。到期推荐主指标人均 GMV +1.2% 显著；有人把「同时拿到满减的人」单拎出来，uplift 变成 +3%，主张加码。正确汇报：预注册 ITT 是 +1.2%；+3% 是事后子集，满减资格可能被排序改变（好货更容易凑满减），不能当更大效应。若业务关心「排序在有券时灵不灵」，下一轮做成 2×2 因子，四格都 powered。另一例：两个改价实验分在不同层，同一用户结算页闪了两个折扣，客服炸了，SRM 还没有，产品已经脏了——这不是统计问题，是层划错，改价必须进同一互斥层。</p>
+<p>收尾：面试官要听「同一层互斥、不同层独立盐正交 → 正交是入组独立不是效应可加 → 产品打架就互斥，不要靠正交硬叠 → 每个实验做自己的 ITT，禁止筛交集」。能主动说盐复用等于没分层、以及共用剩余 1% 不是合法对照，这题就过了。</p>
+                </div>
+            </section>
+
+            <section class="section">
+                <h2 class="section-title">
+                    <span class="section-icon">&#x1F50D;</span>
+                    关键词
+                </h2>
+                <div class="keyword-row"><span class="keyword-chip">流量层</span><span class="keyword-chip">正交分流</span><span class="keyword-chip">重叠实验</span><span class="keyword-chip">交互效应</span><span class="keyword-chip">哈希盐</span><span class="keyword-chip">互斥层</span></div>
+            </section>
+
+            <section class="section">
+                <h2 class="section-title">
+                    <span class="section-icon">&#x1F4AD;</span>
+                    面试官可能的追问
+                </h2>
+                <div class="followups">
+                    <div class="followup-item">
+            <h4>追问 1：怎么证明两层真的正交？盐复用、hash(user_id) 不加盐，AA 和卡方会看到什么？</h4>
+            <div class="followup-answer"><p>入组独立是可以先验检的。把层 A 的处理指示 × 层 B 的处理指示做成 2×2（或桶号相关），卡方 / 相关系数；期望频数 = 两边分流比的乘积。盐不同且哈希均匀时，相关接近 0，p 像 AA。盐复用或两层都 hash(user_id) 不加盐：两层桶号几乎相等，2×2 表会堆在「同时处理 / 同时对照」对角线上，卡方爆掉——这是正交失败，不一定表现为某一个实验自己的 SRM（两边分流比仍可以是 50/50）。平台体检：新层空跑一周，对所有邻层做这张 2×2；上线后每日扫描，和 SRM 并列。发现相关先停新层，查盐、查随机单元、查是否用请求级随机。</p></div>
+        </div>
+<div class="followup-item">
+            <h4>追问 2：两个改价实验分在不同层，用户可能看到两个折扣。为什么正交分流救不了？必须互斥时功效怎么分？</h4>
+            <div class="followup-answer"><p>正交保证的是「进实验 A 和进实验 B 独立」，不保证「页面上只发生一个价格」。两个改价都生效时，用户看见的是叠加规则（折上折、取最小、后写覆盖），对照不再是「原价」，处理也不再是「你设计的那一个价」，ITT 估到的是一团产品事故。这必须同一层互斥：一层一份结算价。互斥的代价是流量：A 占 20%、B 占 20%、层对照 20%，各实验 n 按自己那一截算，MDE 变大。不要用「剩下没进任何改价实验的人」当共用对照还假装 n 很大——那群人在「是否进改价层」上已经被选择。真要同时估两个价和交互，做成层内因子：2×2 四个桶，每个桶单独 powered，预注册三个效应（A、B、A×B）。</p></div>
+        </div>
+<div class="followup-item">
+            <h4>追问 3：分析时能不能只留两个实验都进了的用户看交互？另一个实验把我的处理组稀释了怎么办？</h4>
+            <div class="followup-answer"><p>不能只留交集。交集是两层入组的乘积事件；若 A 会改变谁触发 B（排序让你更常走到定价页），进 B 就变成处理的下游，筛交集偏的是 A 的随机化，和触发分析同一病。即使入组完全独立，交集也把目标总体从「该层所有人」改成「碰巧也进了 B 的人」，功效按乘积缩小，结论不能推回预注册总体。要交互：实验前做成因子，四格都留，估交互项。稀释：重叠意味着你的处理组里混着别人的处理，这是你选正交时买下的偏差——通常当背景噪声，因为对照里也按同样比例混着。若稀释大到你认为主指标被别的大促实验淹没，把大促拉进同一层互斥，或把本实验挪到独占层，不要在 SQL 里删人。</p></div>
+        </div>
+                </div>
+            </section>
+
+            <section class="section pitfalls-section">
+                <h2 class="section-title">
+                    <span class="section-icon">&#x26A0;&#xFE0F;</span>
+                    常见踩坑
+                </h2>
+                <div class="pitfalls">
+                    <ul class="pitfall-list"><li>认为线上同时跑多个实验就不科学，主张全部串行，忽略机会成本</li><li>两层都 hash(user_id) 不加盐，正交名存实亡，入组高度相关</li><li>冲突处理（两个价格、两个第一坑）分在不同层，靠正交硬叠，产品先脏</li><li>分析时筛「同时进了另一个实验的人」看 uplift，破坏随机化或改掉总体</li><li>用全站剩余 1% 未进任何实验的人当所有实验的共用对照</li><li>每次请求 rand() 而不是粘性哈希，同一用户在处理和对照之间跳</li><li>把入组独立当成效应可加，不估交互就宣称两个 uplift 能相加</li></ul>
+                </div>
+            </section>
+
+            <section class="section anchor-section">
+                <h2 class="section-title">
+                    <span class="section-icon">&#x1F9E0;</span>
+                    记忆锚点
+                </h2>
+                <blockquote class="anchor-quote">正交是入组独立不是效应可加；同一层互斥、不同层独立盐，分析跟各层随机走，禁止事后筛交集。</blockquote>
+            </section>
+        </article>
+    </main>
+
+    <footer class="site-footer">
+        <div class="container">
+            <p>每日面试问答 &mdash; 用结构化口述，把「知道名词」练成「答得出深度」</p>
+            <p class="footer-meta">基于 <a href="https://github.com/czh55/daily_meet_question">daily_meet_question</a> · Cursor Automations 自动生成</p>
+        </div>
+    </footer>
+</body>
+</html>
