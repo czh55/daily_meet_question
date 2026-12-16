@@ -622,5 +622,11 @@
     "slug": "ab-orthogonal-layers-overlapping",
     "title": "十个实验同时在跑，用户又进推荐又进定价，结果还能信吗？流量层和正交分流怎么设计？",
     "category": "A/B实验"
+  },
+  {
+    "date": "2026-12-16",
+    "slug": "biz-survivorship-bias-conditional-sample",
+    "title": "好评率涨了、人均时长也涨了，流失却在加速。只分析「还在的人」为什么会骗人？",
+    "category": "业务分析"
   }
 ]

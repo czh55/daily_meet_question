@@ -1,0 +1,164 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>好评率涨了、人均时长也涨了，流失却在加速。只分析「还在的人」为什么会骗人？ | 每日面试问答</title>
+    <link rel="stylesheet" href="../style.css">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&family=Noto+Sans+SC:wght@400;500;600;700&display=swap" rel="stylesheet">
+</head>
+<body>
+    <header class="site-header">
+        <div class="container">
+            <a href="../index.html" class="logo">
+                <span class="logo-icon">&#x25C7;</span>
+            </a>
+            <span class="header-date">2026-12-16</span>
+        </div>
+    </header>
+
+    <main class="container">
+        <article class="problem-card">
+            <header class="problem-header">
+                <div class="problem-meta">
+                    <span class="problem-id">#105</span>
+                    <span class="problem-type tag-biz">业务分析</span>
+                    <span class="problem-difficulty difficulty-medium">中等</span>
+                </div>
+                <h1 class="problem-title">好评率涨了、人均时长也涨了，流失却在加速。只分析「还在的人」为什么会骗人？</h1>
+                <div class="topic-row"><span class="topic-chip">幸存者偏差</span><span class="topic-chip">条件样本</span><span class="topic-chip">流失</span><span class="topic-chip">NPS</span><span class="topic-chip">选择偏差</span></div>
+            </header>
+
+            <section class="section">
+                <h2 class="section-title">
+                    <span class="section-icon">&#x1F3AF;</span>
+                    考察意图
+                </h2>
+                <div class="problem-description">
+                    <p>考察候选人会不会把「还在用的人」上的好看指标当成产品变好。要讲清幸存者偏差：入样条件如果是活下来、成交、填完问卷，样本已经被结果筛过；走掉的人、失败单、沉默口必须进分母。只会说「再分层看看」、拿活跃用户人均当体验分数、或总结成功用户共性再去照着获客，这题就浅了。</p>
+                </div>
+            </section>
+
+            <section class="section">
+                <h2 class="section-title">
+                    <span class="section-icon">&#x1F4D0;</span>
+                    回答框架
+                </h2>
+                <div class="framework-box">
+                    <ol class="answer-framework"><li>先定性：幸存者偏差是「分析样本被结果筛选」——还在的、成交的、愿意填的，不是总体。</li><li>对照三种看板：条件均值（人均时长/好评率）、条件特征（成功用户画像）、条件转化（只看成交单）。</li><li>拆法：把走掉的人、失败路径、未应答补回分母；用队列钉住同一批人，不要每天换一锅活着的人。</li><li>决策：要改善总体，指标必须能被未幸存者拉低；用结果入样的数只描述幸存者，不能当因果。</li><li>收口：入样条件不能是你要解释的结果；相邻的分母收缩、队列、辛普森，病根不同。</li></ol>
+                </div>
+            </section>
+
+            <section class="section highlight-box">
+                <h2 class="section-title">
+                    <span class="section-icon">&#x1F4AC;</span>
+                    参考答案（口述版）
+                </h2>
+                <div class="answer-body">
+                    <p>一句话：好评率、活跃人均时长、成功用户画像，默认都是「还在的人」上的条件均值。流失在加速时，轻度用户、差体验用户先走，留下来的更肥、更愿意给五星，指标会假装变好。要看总体，必须让走掉的人、没成交的单、没填的问卷进分母。</p>
+<p><strong>先点破机制，别一上来调口径。</strong> 幸存者偏差不是平均数算错，是样本入场券发错了。二战飞机该补的是没能飞回来的部位，不是弹孔最密的机翼——飞回来的机翼中弹还能飞，没飞回来的是引擎和驾驶舱。业务分析同一句话：你看见的分布，是「活过筛选」之后的分布。</p>
+<p>口令：入样条件不能是结果本身。流失、差评、未转化，如果被你的 WHERE 删掉，后面所有均值、画像、相关系数都在拍幸存者的马屁。</p>
+<p><strong>三张会骗人的看板，面试按这个说。</strong><br>1. <strong>条件均值</strong>：活跃人均时长、活跃 ARPU、好评率、NPS。分母是「这周还活跃 / 还交了卷」的人。轻度用户流失 → 人均时长涨；气走的人不再填问卷 → 好评率涨。这和「人均是比率、分母变少均值涨」（#87）是亲戚，但本题要再挖一层：分母不是随便少了人，是<strong>按你关心的结果在筛人</strong>。<br>2. <strong>条件特征</strong>：把「付费用户 / 次留成功用户」拉出来看年龄、渠道、设备，总结「成功用户都爱用优惠券、都来自信息流」，再按这个去放量。特征是条件在成功上的，相关里混着「本来就会买的人」和「被券买来的人」，照着画像获客会把选择偏差复制一遍。<br>3. <strong>条件转化</strong>：只分析成交订单的客单、用券率、类目结构。取消、支付失败、售罄未下单全被扔了。成交单越来越「优质」，漏斗底部很漂亮，顶部和中部在烂。</p>
+<p><strong>正确拆法：把死人抬回分母，用队列钉住入场的人。</strong><br>好评率不要只报「提交了评价的人里五星占比」。至少三层：<br>- 评价率 = 提交评价人数 / 有评价资格的人数（收货、完课、结束服务）<br>- 好评率（条件）= 五星 / 已评价——这是幸存者内部的结构，可以看，但标题必须带「已评价」<br>- 好评覆盖 = 五星 / 有资格的人——沉默和差评一样会拉低它</p>
+<p>NPS 同理：未触达、拒答、流失后联系不上，不能当中立，更不能从分母消失。至少报：触达率、应答率、应答者 NPS、以及「把未应答当一类」的敏感分析。</p>
+<p>人均时长不要只看活跃用户。同时报：</p>
+<pre><code>-- 周队列：入组的人一个都不要删，没回来的时长记 0
+WITH cohort AS (
+  SELECT user_id, MIN(dt) AS cohort_dt
+  FROM dau
+  GROUP BY 1
+),
+week AS (
+  SELECT
+    c.user_id,
+    c.cohort_dt,
+    COALESCE(SUM(d.duration_sec), 0) AS dur
+  FROM cohort c
+  LEFT JOIN dau d
+    ON d.user_id = c.user_id
+   AND d.dt BETWEEN c.cohort_dt AND DATE_ADD(c.cohort_dt, 6)
+  GROUP BY 1, 2
+)
+SELECT
+  cohort_dt,
+  COUNT(*) AS n,
+  AVG(dur) AS mean_incl_zero,          -- 总体：走掉的人是 0
+  AVG(CASE WHEN dur &gt; 0 THEN dur END) AS mean_active_only, -- 幸存者
+  AVG(dur &gt; 0) AS active_rate
+FROM week
+GROUP BY 1;</code></pre>
+<p><code>mean_active_only</code> 涨、<code>active_rate</code> 掉、<code>mean_incl_zero</code> 掉：这就是「人均时长涨了、流失却在加速」。业务听 <code>mean_incl_zero</code> 和活跃率，不要听幸存者人均。</p>
+<p>流失本身也要防 survivor：不要拿「当前还在的老客」的留存当产品分数——那是已经活过 N 个月的人，基数每天在换。用获取队列：同一批人 D1/D7/D30，走掉的人留在分母里当 0（#31）。</p>
+<p><strong>决策规则：要改善总体，指标必须能被未幸存者拉低。</strong><br>- 体验 OKR 不要用「已评价好评率」当主指标，用投诉率、完成率、含未评价的差体验率，或评价率×好评率。<br>- 增长不要用「付费用户画像」当投放说明书，用队列 LTV 和对照增量（#91 / #98）。画像只描述谁留下了。<br>- 复盘成交结构前，先看未成交：库存、支付失败、中途退出。成交单的客单涨可能是便宜货卖不动，不是客单变好。</p>
+<p>高压线：</p>
+<pre><code>-- 错：只在本周活跃用户上算人均时长 / NPS
+WHERE last_active_dt &gt;= DATE_SUB(CURRENT_DATE, 7)
+
+-- 错：只在成功订单上找「高客单特征」再去投放
+WHERE order_status = 'paid'</code></pre>
+<p>这两句都把失败从样本里物理删除。正确是 LEFT JOIN 全量资格用户，失败记 0 或单独一档，不要 DELETE。</p>
+<p><strong>和邻近几题划界。</strong><br>- <strong>人均分母 (#87)</strong>：人均是比率，分母变少或头部拽均值。本题强调分母少的人不是随机少，是按结果筛选；补救是把 0 抬回来，不是只报截尾均值。<br>- <strong>队列 (#31)</strong>：钉住同一批人看衰减，是抗幸存者偏差的标准工具。本题把「为什么必须钉」说成样本入场券。<br>- <strong>辛普森 / 混杂 (#77)</strong>：切片方向和总体相反，人还在样本里。本题是人已经从样本消失。<br>- <strong>贡献拆解 (#65)</strong>：假定你拆的是全量指标。若输入已经是幸存者均值，拆得再干净也是假跌假涨。<br>- <strong>活动增量 / 自选择 (#84)</strong>：参与 vs 未参与。本题是留下 vs 离开。都是选择偏差，筛选变量不同。<br>- <strong>归因 vs 增量 (#98)</strong>：报表把转化记到渠道上。本题是报表把失败从分母拿掉。<br>- <strong>触发分析 (#90)</strong>：按曝光筛人破坏随机。同类病：按结果筛样本。</p>
+<p>口述例子：客服周报好评率 82%→91%，NPS +12，活跃人均时长 +18%，业务以为体验赢了。拆开：评价率 40%→22%，未评价里流失率是评价者的三倍；周活掉 15%，走的是时长低于中位的人；含 0 的人均时长其实 -8%。动作：主指标改「有资格用户的完成率 + 含未应答的 NPS 敏感分析」；看板并列幸存者均值和含 0 均值；流失访谈优先找没填问卷的人，不要再给五星用户发调研。另一例：从付费用户里挖出「都用过优惠券」，投放加大用券素材，进来的人更会薅、更不留——那是条件在付费上的特征，不是券的增量。</p>
+<p>收尾：面试官要听「入样条件不能是结果 → 走掉的人记 0、未评价单独一档 → 队列钉住入场的人 → 幸存者均值只描述幸存者」。能主动说好评覆盖、含 0 人均时长，以及成功用户画像不能当获客说明书，这题就过了。</p>
+                </div>
+            </section>
+
+            <section class="section">
+                <h2 class="section-title">
+                    <span class="section-icon">&#x1F50D;</span>
+                    关键词
+                </h2>
+                <div class="keyword-row"><span class="keyword-chip">幸存者偏差</span><span class="keyword-chip">条件样本</span><span class="keyword-chip">入样条件</span><span class="keyword-chip">含零均值</span><span class="keyword-chip">评价率</span><span class="keyword-chip">选择偏差</span></div>
+            </section>
+
+            <section class="section">
+                <h2 class="section-title">
+                    <span class="section-icon">&#x1F4AD;</span>
+                    面试官可能的追问
+                </h2>
+                <div class="followups">
+                    <div class="followup-item">
+            <h4>追问 1：NPS / 好评率只在交了卷的人里算，未应答要不要当中立？主指标该报哪一个？</h4>
+            <div class="followup-answer"><p>未应答不是中立。中立是看到题目后选了 7–8 分；没看到、拒答、已经卸载，体验分布未知，而且通常比应答者差（气走的人更不填）。不要把未应答填成 0 分或 7 分塞进 NPS 公式假装全量——那是另一种造假。正确是拆三层：触达率、应答率、应答者 NPS；主指标用「有资格人数做分母的差体验率」或完成率，NPS 当条件描述。敏感分析：未应答按历史差评率或按流失标签折算一档，看结论会不会翻——会翻就不能用应答者 NPS 做 OKR。</p></div>
+        </div>
+<div class="followup-item">
+            <h4>追问 2：从付费用户 / 次留成功用户里总结特征，再按这个放量，错在哪？怎么改成可决策的分析？</h4>
+            <div class="followup-answer"><p>这是条件在成功上的相关。付费用户更爱用券，可能是「本来就会买的人碰巧用了券」，也可能是券带来的增量，画像分不清。照着放量会放大本来就会转化的人群，或放大薅羊毛的人。改法：特征当假设不是当结论；用对照估增量（开通券 vs 同资格未开、实验、holdout）；获客看队列 LTV 和次留，不看「当前付费用户长什么样」。若只能做观察数据，至少拿「当时资格相同、有的用了有的没用」比，不要拿「已经付费的人」和「从未进漏斗的人」比。</p></div>
+        </div>
+<div class="followup-item">
+            <h4>追问 3：活跃人均时长涨、周活掉，怎么用一张表让业务看懂？和「分母少了均值涨」怎么划界？</h4>
+            <div class="followup-answer"><p>一张表四列就够：资格人数（或周队列人数）、活跃率、含 0 的人均时长、仅活跃人均时长。故事是活跃率掉、仅活跃人均涨、含 0 的人均跌——产品在变差，幸存者在变肥。和 #87 的划界：#87 讲清人均是比率、还要防头部大客；本题讲清少掉的人是被结果筛走的，补救是把 0 抬回分母，不是只做截尾。两题会同时出现：头部刷单拽均值 + 轻度用户流失，必须两列都看。</p></div>
+        </div>
+                </div>
+            </section>
+
+            <section class="section pitfalls-section">
+                <h2 class="section-title">
+                    <span class="section-icon">&#x26A0;&#xFE0F;</span>
+                    常见踩坑
+                </h2>
+                <div class="pitfalls">
+                    <ul class="pitfall-list"><li>把活跃用户人均时长、已评价好评率当体验分数，流失在加速却报喜</li><li>未评价、拒答、已卸载从 NPS 分母消失，或把未应答当成中立分</li><li>只在成交订单 / 付费用户上做画像，再拿画像当投放说明书</li><li>每天换一锅还活着的人算留存和人均，不把走掉的人记 0</li><li>用成功用户的共性解释因果，把选择偏差复制到下一轮获客</li><li>和分母收缩、辛普森混为一谈，只调切片不改入样条件</li></ul>
+                </div>
+            </section>
+
+            <section class="section anchor-section">
+                <h2 class="section-title">
+                    <span class="section-icon">&#x1F9E0;</span>
+                    记忆锚点
+                </h2>
+                <blockquote class="anchor-quote">入样条件不能是结果：走掉的人、失败单、未评价必须进分母；只看还在的人，指标会假装变好。</blockquote>
+            </section>
+        </article>
+    </main>
+
+    <footer class="site-footer">
+        <div class="container">
+            <p>每日面试问答 &mdash; 用结构化口述，把「知道名词」练成「答得出深度」</p>
+            <p class="footer-meta">基于 <a href="https://github.com/czh55/daily_meet_question">daily_meet_question</a> · Cursor Automations 自动生成</p>
+        </div>
+    </footer>
+</body>
+</html>
