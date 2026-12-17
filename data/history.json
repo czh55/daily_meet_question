@@ -628,5 +628,11 @@
     "slug": "biz-survivorship-bias-conditional-sample",
     "title": "好评率涨了、人均时长也涨了，流失却在加速。只分析「还在的人」为什么会骗人？",
     "category": "业务分析"
+  },
+  {
+    "date": "2026-12-17",
+    "slug": "sql-calendar-spine-fill-dates",
+    "title": "日均 GMV 用每天的数去 AVG，比总量除以日历天数更高。没单的那天去哪了？SQL 怎么用日历维把日子补齐？",
+    "category": "SQL"
   }
 ]
