@@ -634,5 +634,11 @@
     "slug": "sql-calendar-spine-fill-dates",
     "title": "日均 GMV 用每天的数去 AVG，比总量除以日历天数更高。没单的那天去哪了？SQL 怎么用日历维把日子补齐？",
     "category": "SQL"
+  },
+  {
+    "date": "2026-12-18",
+    "slug": "dw-mini-dimension-rapidly-changing",
+    "title": "用户等级、活跃档每天都变，放进用户维做 Type2 会把维表打爆。什么是迷你维？和垃圾维、SCD 怎么选？",
+    "category": "数仓建模"
   }
 ]

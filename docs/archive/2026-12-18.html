@@ -1,0 +1,190 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>用户等级、活跃档每天都变，放进用户维做 Type2 会把维表打爆。什么是迷你维？和垃圾维、SCD 怎么选？ | 每日面试问答</title>
+    <link rel="stylesheet" href="../style.css">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&family=Noto+Sans+SC:wght@400;500;600;700&display=swap" rel="stylesheet">
+</head>
+<body>
+    <header class="site-header">
+        <div class="container">
+            <a href="../index.html" class="logo">
+                <span class="logo-icon">&#x25C7;</span>
+            </a>
+            <span class="header-date">2026-12-18</span>
+        </div>
+    </header>
+
+    <main class="container">
+        <article class="problem-card">
+            <header class="problem-header">
+                <div class="problem-meta">
+                    <span class="problem-id">#107</span>
+                    <span class="problem-type tag-dw">数仓建模</span>
+                    <span class="problem-difficulty difficulty-medium">中等</span>
+                </div>
+                <h1 class="problem-title">用户等级、活跃档每天都变，放进用户维做 Type2 会把维表打爆。什么是迷你维？和垃圾维、SCD 怎么选？</h1>
+                <div class="topic-row"><span class="topic-chip">迷你维</span><span class="topic-chip">快速变化维</span><span class="topic-chip">SCD Type4</span><span class="topic-chip">用户画像档</span><span class="topic-chip">当时状态</span></div>
+            </header>
+
+            <section class="section">
+                <h2 class="section-title">
+                    <span class="section-icon">&#x1F3AF;</span>
+                    考察意图
+                </h2>
+                <div class="problem-description">
+                    <p>考察候选人会不会把每天都漂的档位（RFM、活跃档、价格敏感档、信用分箱）塞进用户主维做 Type2，把一张用户表打成每天一版的洪水。要讲清迷你维：把快速变化、低基数的属性切片抽成独立小维，事实表同时挂用户代理键和当时的 mini_sk。只会背 Type1/Type2，或把迷你维和垃圾维当成同一个词，这题就浅了。</p>
+                </div>
+            </section>
+
+            <section class="section">
+                <h2 class="section-title">
+                    <span class="section-icon">&#x1F4D0;</span>
+                    回答框架
+                </h2>
+                <div class="framework-box">
+                    <ol class="answer-framework"><li>先分快慢：主维留下稳定身份和慢变属性；每天/每周都漂的档位不要拿去开 Type2 新行。</li><li>点破迷你维：一组低基数、会一起切片的快变属性做成组合维，事实挂当时的 mini_sk，主维不再为档位版本化。</li><li>划界：垃圾维是跨实体的标志大杂烩；迷你维是同一个实体的快速变化切片；Type2 留给真正要整行「当时身份」的慢变属性。</li><li>两种挂法：mini_sk 落事实表锁事件当时（Type4）；当前档只挂在主维上是 Type5，不能当历史归因。</li><li>收口：档要分箱、组合只物化出现过的；lookup 用事件日的档，禁止报表再 JOIN 当前迷你维改写历史。</li></ol>
+                </div>
+            </section>
+
+            <section class="section highlight-box">
+                <h2 class="section-title">
+                    <span class="section-icon">&#x1F4AC;</span>
+                    参考答案（口述版）
+                </h2>
+                <div class="answer-body">
+                    <p>一句话：变得快的属性不要拿去把用户主维打成每天一版的 Type2。把 RFM 档、活跃档、价格敏感档这类低基数切片抽成一张迷你维（mini-dimension，Kimball 有时叫 Type4），事实表同时挂 <code>user_sk</code> 和当时的 <code>mini_sk</code>。主维继续管身份证和城市、注册渠道这些慢的；快的那一组用组合键切片。</p>
+<p><strong>先问变更频率，再决定开不开 Type2 新行。</strong> 用户维常见两类属性，混在一张 SCD2 里会出事：<br>- <strong>慢变 / 纠错</strong>：姓名、注册渠道、常驻城市、实名认证。一年改几次，Type1 覆盖或 Type2 留「当时城市」都扛得住。<br>- <strong>快变</strong>：近 30 日活跃档、RFM 分箱、价格敏感档、信用分箱、流失预警分。日批一算就变。若每次变都给用户开一行 Type2，1000 万用户 × 一年 365 版 ≈ 36 亿行维表，事实 lookup 也跟着炸。这不是「缓慢」变化维，是你把日快照塞进了维表。</p>
+<p>口令：Type2 的成本按「实体 × 版本数」付。慢属性才配开版本；快属性把版本从主维拿走，压成一张小的组合维。</p>
+<p><strong>迷你维长什么样。</strong> 挑 3～6 个会一起出现在 WHERE 里的低基数档，做一张组合表，一行一个画像切片，不一人一行：</p>
+<pre><code>CREATE TABLE dim_user_profile_mini (
+  mini_sk        INT PRIMARY KEY,
+  activity_tier  STRING,   -- 高活 / 中活 / 低活 / 沉默
+  rfm_band       STRING,   -- R1F3M2 这种分箱，不是原始分
+  price_sens     STRING,   -- 高敏感 / 中 / 低
+  credit_band    STRING,   -- A/B/C/D
+  vip_level      STRING    -- 普通 / 银 / 金
+);
+
+CREATE TABLE dim_user (
+  user_sk     BIGINT PRIMARY KEY,  -- 身份；慢变才 Type2
+  user_id     STRING,
+  register_ch STRING,
+  city        STRING,
+  start_dt    DATE,
+  end_dt      DATE,
+  is_current  INT
+);
+
+CREATE TABLE fct_pay_d (
+  dt          DATE,
+  order_id    STRING,   -- 退化维
+  user_sk     BIGINT,   -- 当时的用户身份版本（慢变）
+  mini_sk     INT,      -- 下单当时的画像切片
+  sku_sk      BIGINT,
+  gmv         DECIMAL(18,2)
+);</code></pre>
+<p>维表行数是组合数，不是用户数。5 个枚举、每档 4 值，理论上 1024 行；实际只物化出现过的组合，通常几百行。事实每一行带一个当时的 <code>mini_sk</code>，报表 <code>JOIN dim_user_profile_mini</code> 就能按「下单时是高活且高敏感」切片，不必去用户维里找那天的版本。</p>
+<p><strong>装载：档位在人上算，键落在事实上。</strong></p>
+<pre><code>-- 1) 日批：按事件日窗口打档（近 30 日 RFM 等），lookup mini，没有就插入新组合
+WITH band AS (
+  SELECT user_id, activity_tier, rfm_band, price_sens, credit_band, vip_level
+  FROM ads_user_band
+  WHERE dt = DATE '2026-12-18'
+)
+SELECT
+  u.user_sk,
+  COALESCE(m.mini_sk, /* 发新代理键并 INSERT mini */) AS mini_sk
+FROM band b
+JOIN dim_user u
+  ON u.user_id = b.user_id AND u.is_current = 1
+LEFT JOIN dim_user_profile_mini m
+  ON m.activity_tier = b.activity_tier
+ AND m.rfm_band      = b.rfm_band
+ AND m.price_sens    = b.price_sens
+ AND m.credit_band   = b.credit_band
+ AND m.vip_level     = b.vip_level;
+
+-- 2) 事实装载：用订单事件日的档去 lookup，不要用「今天的当前档」
+SELECT
+  o.dt,
+  o.order_id,
+  u.user_sk,
+  COALESCE(b.mini_sk, -1) AS mini_sk,  -- 未知成员，和孤儿事实那题同一套
+  o.gmv
+FROM dwd_order o
+JOIN dim_user u
+  ON u.user_id = o.user_id
+ AND o.dt &gt;= u.start_dt AND o.dt &lt; u.end_dt   -- 当时身份
+LEFT JOIN dws_user_mini_daily b
+  ON b.user_id = o.user_id AND b.dt = o.dt;</code></pre>
+<p>高压线：看板按「当前高活用户的历史 GMV」去分析，却拿 <code>dim_user</code> 当前行去 JOIN 迷你维——那是用今天的档改写昨天的单，和 Type1 覆盖历史是同类事故。当时状态只认事实表上的 <code>mini_sk</code>。</p>
+<p><strong>和垃圾维、Type2、拉链怎么划界，面试主动说。</strong><br>- <strong>垃圾维 (#100)</strong>：互不相关的低基数标志大杂烩（是否用券、支付方式、是否首单），常常跨实体、绑一个事实主题。迷你维是<strong>同一个实体</strong>上那组会一起变的画像切片，有业务名字（用户档、商户经营档）。实现都像「组合 + 一个代理键」，语义不是一张表。口令：垃圾维回答「这笔单带了哪些旗标」；迷你维回答「这个人当时处于哪个画像格子」。<br>- <strong>SCD Type2 (#16) / 拉链 (#49)</strong>：留给慢变、且分析要整行当时身份的属性（当时部门、当时类目）。快变属性开 Type2 = 日快照伪装成维。拉链是主维历史的存储形态，不是给 RFM 用的。<br>- <strong>代理键 (#34)</strong>：主维 <code>user_sk</code> 扛身份和慢变版本；迷你维另有一把 <code>mini_sk</code>，两人不是一对一。一个用户一天一个 mini，一年可以换几十个 mini，但用户主维可能仍是一行（Type1）或几行（城市改了两次）。<br>- <strong>一致性维度 (#72)</strong>：用户主维跨数据域复用；迷你维也可以挂在支付事实、访问事实、客服事实上，前提是档位说明书同一套。不要每个主题各算各的「高活」。<br>- <strong>桥接 (#79)</strong>：一用户多标签、多对多，走桥，不要把 N 个标签塞进迷你维的一个枚举。<br>- <strong>退化 / 无事实 (#100 / #93)</strong>：单据号放事实；覆盖关系用无事实事实表。迷你维仍是维，不是事实。</p>
+<p>Kimball 编号口述即可，别当宗教：<br>- <strong>Type4</strong> = 迷你维，<code>mini_sk</code> 落在事实，锁事件当时。<br>- <strong>Type5</strong> = 当前 <code>mini_sk</code> 挂在主维上（雪花），只服务「这个人现在什么档」，不锁历史。<br>- 可以两把键并存：事实上 Type4 的当时键 + 主维上 Type5 的当前键，报表各用各的，必须起不同名字。</p>
+<p><strong>控组合爆炸，和垃圾维同一套纪律。</strong><br>1. <strong>必须分箱</strong>：信用分 300～850 禁止当迷你维列，要打成 A/B/C；RFM 用档位不是原始天数和金额。高基数一进组合，迷你维就变成另一张用户表。<br>2. <strong>只物化出现过的组合</strong>，不要 4^6 预先打满。<br>3. <strong>3～6 个属性封顶</strong>；再多就拆两张迷你维（活跃一组、价值一组），或把某个升级成慢变真维。<br>4. 分箱规则进指标说明书；切点改了等于换了一把尺——要么迷你维加 <code>band_version</code>，要么旧组合退役、新组合新键，禁止 UPDATE 一行的含义让历史单改口。</p>
+<p>口述案例：会员维 800 万行，因为每日 RFM 做 Type2，一年涨到 12 亿行，事实 lookup 超时。拆法：用户主维 Type1（城市改了再 Type2），RFM+活跃档+敏感档进 <code>dim_user_profile_mini</code> 约 400 个组合；支付事实加 <code>mini_sk</code>。看板「高活金卡在当月的客单」走事实当时键；CRM「当前高活名单」走主维当前 mini。两套数两套名。另一例：有人把城市也塞进迷你维——城市是实体属性、要跨域一致、变得慢，应留在用户主维 Type2，不要和 RFM 绑成一个组合键，否则换城等于换画像格子，总线矩阵被掏空。</p>
+<p>收尾：面试官要听「快变低基数属性抽迷你维 → 事实挂当时 mini_sk → 主维别为档位日开 Type2 → 迷你维不是垃圾维，一个对实体切片、一个对标志打包」。能主动说 Type4 锁当时、Type5 只当前、分箱否则组合爆炸，这题就过了。</p>
+                </div>
+            </section>
+
+            <section class="section">
+                <h2 class="section-title">
+                    <span class="section-icon">&#x1F50D;</span>
+                    关键词
+                </h2>
+                <div class="keyword-row"><span class="keyword-chip">迷你维</span><span class="keyword-chip">快速变化</span><span class="keyword-chip">Type4</span><span class="keyword-chip">Type5</span><span class="keyword-chip">画像档</span><span class="keyword-chip">当时状态</span></div>
+            </section>
+
+            <section class="section">
+                <h2 class="section-title">
+                    <span class="section-icon">&#x1F4AD;</span>
+                    面试官可能的追问
+                </h2>
+                <div class="followups">
+                    <div class="followup-item">
+            <h4>追问 1：mini_sk 挂事实还是挂用户维？Type4 和 Type5 怎么选？报表要「当时是不是高活」能不能 JOIN 当前迷你维？</h4>
+            <div class="followup-answer"><p>要「下单当时的档」必须 Type4：<code>mini_sk</code> 写进事实，按事件日 lookup。Type5 把当前 <code>mini_sk</code> 放在用户维上，只回答「这个人现在什么档」，JOIN 出来会用今天的档改写昨天的单，等于 Type1。两套都要就并存：事实一把当时键、维上一把当前键，指标说明书分开写「当时高活 GMV」和「当前高活用户数」。禁止报表层 <code>fct JOIN dim_user JOIN dim_mini</code> 却声称当时状态。迟到单回刷事实时，按事件日重 lookup mini，不要用补数当天的档。</p></div>
+        </div>
+<div class="followup-item">
+            <h4>追问 2：RFM 切点改了、或者某天用户没有档（新客、计算失败），迷你维怎么版本化？未知成员怎么挂？</h4>
+            <div class="followup-answer"><p>切点是口径。改切点不要 UPDATE 已有 mini 行的含义，否则所有挂过该 <code>mini_sk</code> 的历史事实一起改口。做法：① 迷你维加 <code>band_version</code> / <code>rule_id</code>，新旧切点是不同组合键；② 切点生效日之后的新事实走新键，旧事实保持旧键；③ 看板对比必须声明尺。新客当天没有 30 日窗口：用「新客/窗口不足」合法档，不要硬套低活。计算失败、维未到：挂未知成员 <code>mini_sk=-1</code>（孤儿事实那题），金额留在事实里，门禁打样本，禁止 INNER JOIN 迷你维把 GMV 吞掉。不要把「无档」COALESCE 成默默的「低活」，那是把缺口装成画像。</p></div>
+        </div>
+<div class="followup-item">
+            <h4>追问 3：迷你维和垃圾维能不能合成一张？活跃档要不要做 Type2 迷你维？和日快照用户宽表怎么取舍？</h4>
+            <div class="followup-answer"><p>能物理合成一张「标志+档位」组合表省 JOIN，但语义仍要分：支付方式、是否用券跟这笔单走，是垃圾维；活跃档跟人走，是迷你维。混在一个 junk_sk 里，一单的支付方式变了会误伤「当时活跃档」，或反过来。更干净是两把键。迷你维行本身是不可变组合，一般 Type1；要留「档位含义的历史」用 rule_id，不要给迷你维再套一层 SCD2——那又变回按人版本化。日快照用户宽表（每人每天一行带档位）适合 CRM 取当前/当日名单，不适合当事实的当时键：宽表按人日膨胀，JOIN 事实还得对日期，代价回到原点。事实锁 mini_sk 之后，日快照可以只给运营用，两边不要抢同一指标名。</p></div>
+        </div>
+                </div>
+            </section>
+
+            <section class="section pitfalls-section">
+                <h2 class="section-title">
+                    <span class="section-icon">&#x26A0;&#xFE0F;</span>
+                    常见踩坑
+                </h2>
+                <div class="pitfalls">
+                    <ul class="pitfall-list"><li>把每日 RFM / 活跃档塞进用户维 Type2，维表按人×日膨胀成事实级洪水</li><li>迷你维塞原始分数、城市、手机号等高基数列，组合数≈用户数，迷你维不再迷你</li><li>报表用当前 mini_sk 去解释历史订单，把 Type5 当成当时状态</li><li>把迷你维和垃圾维当成同一个词，支付方式和用户活跃档共用一把键互相改写</li><li>UPDATE 某一行迷你维的档位含义，历史所有挂过该 mini_sk 的事实一起改口</li><li>INNER JOIN 迷你维或把无档 COALESCE 成低活，新客和计算失败的 GMV 被吞或被污名</li><li>预先打满笛卡尔，4^n 组合比事实还大</li><li>城市、类目这种慢变一致性属性塞进迷你维，总线矩阵被掏空</li></ul>
+                </div>
+            </section>
+
+            <section class="section anchor-section">
+                <h2 class="section-title">
+                    <span class="section-icon">&#x1F9E0;</span>
+                    记忆锚点
+                </h2>
+                <blockquote class="anchor-quote">变得快的属性不要拿去把主维打成每天一版的 Type2；抽成迷你维，事实挂当时的 mini_sk。</blockquote>
+            </section>
+        </article>
+    </main>
+
+    <footer class="site-footer">
+        <div class="container">
+            <p>每日面试问答 &mdash; 用结构化口述，把「知道名词」练成「答得出深度」</p>
+            <p class="footer-meta">基于 <a href="https://github.com/czh55/daily_meet_question">daily_meet_question</a> · Cursor Automations 自动生成</p>
+        </div>
+    </footer>
+</body>
+</html>
