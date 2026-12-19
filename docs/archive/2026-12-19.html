@@ -1,0 +1,181 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>GMV 同比涨了 30%，拆开全是新开的城。什么是同店/可比口径？新店新品怎么从同比里拆出去？ | 每日面试问答</title>
+    <link rel="stylesheet" href="../style.css">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&family=Noto+Sans+SC:wght@400;500;600;700&display=swap" rel="stylesheet">
+</head>
+<body>
+    <header class="site-header">
+        <div class="container">
+            <a href="../index.html" class="logo">
+                <span class="logo-icon">&#x25C7;</span>
+            </a>
+            <span class="header-date">2026-12-19</span>
+        </div>
+    </header>
+
+    <main class="container">
+        <article class="problem-card">
+            <header class="problem-header">
+                <div class="problem-meta">
+                    <span class="problem-id">#108</span>
+                    <span class="problem-type tag-metric">指标体系</span>
+                    <span class="problem-difficulty difficulty-medium">中等</span>
+                </div>
+                <h1 class="problem-title">GMV 同比涨了 30%，拆开全是新开的城。什么是同店/可比口径？新店新品怎么从同比里拆出去？</h1>
+                <div class="topic-row"><span class="topic-chip">同店可比</span><span class="topic-chip">like-for-like</span><span class="topic-chip">可比口径</span><span class="topic-chip">新开业</span><span class="topic-chip">同比拆解</span></div>
+            </header>
+
+            <section class="section">
+                <h2 class="section-title">
+                    <span class="section-icon">&#x1F3AF;</span>
+                    考察意图
+                </h2>
+                <div class="problem-description">
+                    <p>考察候选人会不会把「同比涨了」当成同一批生意变好。要讲清可比口径：两边窗口都活着的同一批实体（店/城/SKU/渠道）上的指标；新开、下线、新品会让总量同比混进盘子变化。只会背环比同比、或把新店贡献藏进一个涨跌幅，这题就浅了。</p>
+                </div>
+            </section>
+
+            <section class="section">
+                <h2 class="section-title">
+                    <span class="section-icon">&#x1F4D0;</span>
+                    回答框架
+                </h2>
+                <div class="framework-box">
+                    <ol class="answer-framework"><li>先点破：默认同比比的是两个时期的总量，集合在变；新开、下线、上新会让镜子里混进结构。</li><li>定义可比：like-for-like / 同店 = 基期和本期都有完整资格的同一批实体上的指标。</li><li>拆三块：可比存量 + 新进入 + 退出；涨跌先问「老人变好还是盘子变大」。</li><li>资格窗：开业满 N 天、两边都过完整周期、下线从两边剔除；实体键要稳定。</li><li>收口：总量、可比、新开三列并列；禁止为了好看只报其中一列。</li></ol>
+                </div>
+            </section>
+
+            <section class="section highlight-box">
+                <h2 class="section-title">
+                    <span class="section-icon">&#x1F4AC;</span>
+                    参考答案（口述版）
+                </h2>
+                <div class="answer-body">
+                    <p>一句话：同比默认比的是两个时期的总量，不是同一批店、同一批货、同一批城。新开业、新上架、新渠道会把盘子做大，总量同比很好看，老店可能在掉。可比口径（like-for-like / 同店）先锁「两边窗口都有完整资格的同一批实体」，再在这批人上算指标。涨了先问：是老人变好，还是盘子变大。</p>
+<p><strong>先把会骗人的同比钉死。</strong> 面试官说「GMV 同比 +30%」。常见看板：</p>
+<pre><code>-- 今年 12 月 vs 去年 12 月，全国 SUM
+SELECT SUM(gmv) FROM dws_pay_city_d
+WHERE dt BETWEEN DATE '2026-12-01' AND DATE '2026-12-31';</code></pre>
+<p>去年 40 个城，今年 55 个城。+30% 里可能 25 个点来自新开城，老城持平或微跌。这不是周期对齐失败（那是同比环比那题），是<strong>比较集合没锁</strong>。口令：时间窗对齐了，实体集合还没对齐。</p>
+<p><strong>可比口径长什么样。</strong> 零售叫同店（same-store / comparable store sales），电商/本地生活同一句话：like-for-like。规则是：<br>1. 列出基期窗口里「有资格」的实体（店、城、SKU、渠道、商户）。<br>2. 列出本期窗口里「有资格」的实体。<br>3. <strong>交集</strong>才进可比分母。两边都活着、都过了完整经营周期，才允许拿来比。<br>4. 只在本期出现的 = 新进入；只在基期出现的 = 退出。总量变化 = 可比变化 + 新进入 − 退出（金额口径；实体数同构）。</p>
+<pre><code>-- 资格：该月营业天数 &gt;= 25，且开业满 365 天（防「去年只开了半个月」）
+WITH city_month AS (
+  SELECT
+    city_id,
+    date_trunc('month', dt)::date AS month_start,
+    SUM(gmv) AS gmv,
+    COUNT(DISTINCT dt) AS open_days
+  FROM dws_pay_city_d
+  WHERE dt &gt;= DATE '2025-12-01' AND dt &lt; DATE '2027-01-01'
+  GROUP BY 1, 2
+),
+eligible AS (
+  SELECT c.*, d.open_dt
+  FROM city_month c
+  JOIN dim_city d ON d.city_id = c.city_id
+  WHERE c.open_days &gt;= 25
+    AND c.month_start &gt;= d.open_dt + INTERVAL '365' day
+),
+base AS (
+  SELECT city_id, gmv FROM eligible WHERE month_start = DATE '2025-12-01'
+),
+curr AS (
+  SELECT city_id, gmv FROM eligible WHERE month_start = DATE '2026-12-01'
+)
+SELECT
+  SUM(c.gmv) AS curr_comp_gmv,
+  SUM(b.gmv) AS base_comp_gmv,
+  SUM(c.gmv) - SUM(b.gmv) AS comp_delta,
+  (SUM(c.gmv) - SUM(b.gmv)) / NULLIF(SUM(b.gmv), 0) AS comp_yoy
+FROM curr c
+INNER JOIN base b ON b.city_id = c.city_id;   -- 交集 = 可比集合</code></pre>
+<p>新开城不要 INNER 掉就假装不存在——另列：</p>
+<pre><code>-- 新进入：本期有资格、基期没有（或开业不满一年）
+SELECT SUM(c.gmv) AS new_gmv
+FROM curr c
+LEFT JOIN base b ON b.city_id = c.city_id
+WHERE b.city_id IS NULL;
+
+-- 退出：基期有、本期没（关城、停业、资格不够）
+SELECT SUM(b.gmv) AS exit_gmv
+FROM base b
+LEFT JOIN curr c ON c.city_id = b.city_id
+WHERE c.city_id IS NULL;</code></pre>
+<p>体检恒等式（金额）：</p>
+<pre><code>本期总量 ≈ 可比本期 + 新进入
+基期总量 ≈ 可比基期 + 退出
+总量差额 ≈ 可比差额 + 新进入 − 退出</code></pre>
+<p>对不上就是资格窗、开业日、实体键没对齐，先修集合再讲故事。</p>
+<p><strong>资格窗是这题的高压线，写进说明书。</strong><br>- <strong>开业满 N</strong>：新店前几个月爬坡，直接进同比会把「开业效应」当成增长。常见 N=12 个月（同店）或 90 天（新渠道观察期）。不满 N 的进「新开」列，不要进可比。<br>- <strong>两边都要完整周期</strong>：今年 12 月满月、去年 12 月只开了 10 天，即使 INNER JOIN 上了城，也不是同店——去年是残缺窗。资格要用营业天数/是否完整月，不能只看「有没有一行 GMV」。<br>- <strong>下线怎么处理</strong>：关店从本期消失，若仍留在可比里，分母会少一块被当成老店变差。正确是：关店进「退出」列，可比集合是<strong>现在还在且去年也在</strong>的交集；另报关店损失。<br>- <strong>实体键要稳定</strong>：店铺改签、城市合并、SKU 换码、渠道改名，会把老实体认成新开。用代理键 / 主数据 ID，不要用名字。改签要有映射表，否则同店同比会造出一对假新+假退出。</p>
+<p>口令：可比是交集，不是本期全集，也不是「把新店从本期减掉、基期不动」——基期也要去掉已经退出的，两边集合同一批。</p>
+<p><strong>和相邻题划界，面试主动说。</strong><br>- <strong>同比环比 (#38)</strong>：锁的是时间窗（完整月、对等天数、闰年）。本题锁的是<strong>谁在窗里</strong>。两题叠用：先对齐天数，再对齐实体。<br>- <strong>贡献拆解 (#65)</strong>：结构 vs 水平，假定切片清单两边都在。新开城是「基期占比=0 的新切片」，硬套结构效应会把全部新开算进结构，讲不清「这是盘子」还是「老城变差」。先拆可比/新开/退出，再在可比集合里做链式贡献。<br>- <strong>辛普森 (#77)</strong>：人还在样本里，加权结构让粗率翻向。本题是实体进出样本。<br>- <strong>幸存者 (#105)</strong>：走掉的人从分母消失，条件均值变好看。本题关店若不当退出单独报，老店同比会被「关掉的差店」美化——差店关了，活着的同店变好，这是选择，要单独讲。<br>- <strong>日历窗 (#101)</strong>：窗是自然月还是滚动 30 日。本题是窗内有哪些城。<br>- <strong>可加性 (#73)</strong>：GMV 可加，所以可比差额 + 新开 − 退出能加回总量。转化率、客单、DAU 不可加，可比转化必须在可比集合上重算分子分母，禁止「各城转化率平均当同店转化」。<br>- <strong>语义层 (#67)</strong>：<code>gmv</code> 和 <code>gmv_comp_store</code> 是两个度量，主人、资格窗、N 天写进说明书；禁止一个指标 ID 有时含新店有时不含。</p>
+<p><strong>怎么选口径，不要神化同店。</strong><br>- 老板问「生意有没有变好」：同店 / 可比，回答的是同一批供给的质量。<br>- 老板问「公司是不是更大了」：总量，含新开。扩张期总量好看、同店平或负，是「在买增长」。<br>- 投放和选址：新开列是投资回报，不要和同店混成一个 OKR。<br>- 三列必须并列：总量同比、可比同比、新开贡献（金额 + 占增量比重）。只报可比会把扩张藏起来；只报总量会把老店恶化藏起来。</p>
+<p>SKU / 渠道同构，不要只会说门店：<br>- <strong>同品</strong>：去年就在架、今年仍在架的 SKU 集合上的 GMV。上新爆款会让类目同比起飞，老品可能在掉。<br>- <strong>同渠道</strong>：两边都有投放的渠道；今年新开的信息流计划进「新渠道」。<br>- <strong>同人群</strong>：两边窗口都活跃过的用户集合上的 ARPU（和幸存者、人均那题交界：资格是「两边都活着」，不是「现在还在」）。</p>
+<p>口述案例：全国支付 GMV 同比 +28%。拆城：15 个新开城贡献 +32 个点，40 个老城可比 −4%。资格用「开业满 365 天且两边营业日 ≥25」。动作：经营会主看可比 −4%（供给质量、转化、客单）；新开单独立项看爬坡和是否达到开城门槛。若当时只报 +28%，会做成「继续狂开城」；若只报 −4%，会做成「停掉扩张」——两句分开讲才是指标。另一例：某类目同比 +40%，同品口径 −8%，差额全是三个新品。类目运营的「老品健康度」要用同品，上新用新品贡献，禁止一个类目 GMV 当两种结论。</p>
+<p>收尾：面试官要听「总量同比混着盘子变化 → 可比是两边都有资格的交集 → 拆成可比/新开/退出，恒等式要加得回总量 → 资格窗和稳定键写进说明书」。能主动说转化率必须在可比集合上重算、关店会美化同店，这题就过了。</p>
+                </div>
+            </section>
+
+            <section class="section">
+                <h2 class="section-title">
+                    <span class="section-icon">&#x1F50D;</span>
+                    关键词
+                </h2>
+                <div class="keyword-row"><span class="keyword-chip">同店可比</span><span class="keyword-chip">like-for-like</span><span class="keyword-chip">可比口径</span><span class="keyword-chip">新开业</span><span class="keyword-chip">退出</span><span class="keyword-chip">资格窗</span></div>
+            </section>
+
+            <section class="section">
+                <h2 class="section-title">
+                    <span class="section-icon">&#x1F4AD;</span>
+                    面试官可能的追问
+                </h2>
+                <div class="followups">
+                    <div class="followup-item">
+            <h4>追问 1：开业满多少天算同店？年中开的城、闰年、单边残缺月怎么处理？资格一改历史同比还能比吗？</h4>
+            <div class="followup-answer"><p>N 是口径不是魔法数。零售常 12 个月，是为了对上一个完整季节；本地生活/渠道有时 90 天或两个完整月。年中开的城：开业日到基期月末不满 N，基期就没有资格，进新开直到两边都满 N。单边残缺（去年开业 10 天、今年满月）即使城 ID 对得上也不进可比，否则是残缺窗同比（#38）。闰年、2 月：资格用营业天数或 is_biz_day，不要用「有 GMV 的天数」——淡季没单会被踢出同店。资格规则变更等于换尺：新 N 要新度量名或 version，和旧口径双跑一个周期，禁止 silently 把去年同店集合改掉让历史同比跳变。</p></div>
+        </div>
+<div class="followup-item">
+            <h4>追问 2：可比转化率、可比客单、可比 DAU 能不能把各城的数 SUM 或 AVG？关店会不会让同店同比变好看？</h4>
+            <div class="followup-answer"><p>不能 SUM 转化率，也不能 AVG 各城转化当同店转化。可比转化 = 可比集合上的订单合计 / 可比集合上的 UV 合计（ratio-of-sums，#73）；客单同理。DAU/去重人数更不能把各城 DAU 相加——跨城重复要在可比用户集合上重算，或声明「城是互斥的」。关店：差店关掉后，活着的交集均值会变好，这是幸存者（#105）在实体上的版本。所以必须单列「退出损失」；同店同比只解释还在的店。业务问「关差店算不算经营变好」——总量可以变好，同店是另一句话，两列都报。</p></div>
+        </div>
+<div class="followup-item">
+            <h4>追问 3：店铺改签、城市合并、SKU 换码，同店集合会怎样？和贡献拆解、新老客怎么分工？</h4>
+            <div class="followup-answer"><p>键漂了会造出假新开+假退出：老店改名被当成退出 0、新 ID 当成新开满额，总量不变、同店和新增都脏。要用主数据代理键，改签写 mapping，合并城在两边都按合并后的键重放，再取交集。贡献拆解：先拆可比/新开/退出（盘子），再在可比集合里做 UV×转化×客单的链式贡献（质量）。不要把新开城塞进结构效应一笔糊过去。新老客是用户切片，同店是供给切片，两轴正交：老城新客、新城老客都合法，说明书分开，禁止一个「可比」词既指老客又指老店。</p></div>
+        </div>
+                </div>
+            </section>
+
+            <section class="section pitfalls-section">
+                <h2 class="section-title">
+                    <span class="section-icon">&#x26A0;&#xFE0F;</span>
+                    常见踩坑
+                </h2>
+                <div class="pitfalls">
+                    <ul class="pitfall-list"><li>只报全国总量同比，把新开城/上新 SKU 的盘子变化当成老生意变好</li><li>把新店从本期减掉、基期仍含已关店，两边不是同一批实体</li><li>开业不满 N 天或单边残缺月也进同店，把爬坡和窗口长度差当增长</li><li>店铺改签、SKU 换码没用稳定键，假新开+假退出</li><li>可比转化率用各城转化 AVG 或 SUM，不在交集上重算分子分母</li><li>关差店后同店变好却不报退出列，用幸存者集合美化经营</li><li>一个指标 ID 有时含新店有时不含，OKR 和实验中途换集合</li><li>为了好看只报同店或只报总量，扩张和老店恶化总有一列被藏起来</li></ul>
+                </div>
+            </section>
+
+            <section class="section anchor-section">
+                <h2 class="section-title">
+                    <span class="section-icon">&#x1F9E0;</span>
+                    记忆锚点
+                </h2>
+                <blockquote class="anchor-quote">同比先问集合：可比是两边都有资格的同一批实体；总量拆成可比、新开、退出，别把开城当成老店变好。</blockquote>
+            </section>
+        </article>
+    </main>
+
+    <footer class="site-footer">
+        <div class="container">
+            <p>每日面试问答 &mdash; 用结构化口述，把「知道名词」练成「答得出深度」</p>
+            <p class="footer-meta">基于 <a href="https://github.com/czh55/daily_meet_question">daily_meet_question</a> · Cursor Automations 自动生成</p>
+        </div>
+    </footer>
+</body>
+</html>
