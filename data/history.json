@@ -646,5 +646,11 @@
     "slug": "metric-same-store-like-for-like",
     "title": "GMV 同比涨了 30%，拆开全是新开的城。什么是同店/可比口径？新店新品怎么从同比里拆出去？",
     "category": "指标体系"
+  },
+  {
+    "date": "2026-12-20",
+    "slug": "dq-validity-domain-constraint",
+    "title": "金额是负数、状态写成 UNK、下单时间在明天。行都在、主键也唯一，这还算质量事故吗？合法性和值域规则怎么做？",
+    "category": "数据质量"
   }
 ]

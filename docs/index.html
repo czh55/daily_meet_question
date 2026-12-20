@@ -15,7 +15,7 @@
             <a href="index.html" class="logo">
                 <span class="logo-icon">&#x25C7;</span>
             </a>
-            <span class="header-date">2026-12-19</span>
+            <span class="header-date">2026-12-20</span>
         </div>
     </header>
 
@@ -27,14 +27,14 @@
 
         <div class="today-problem">
             <div class="today-label">&#x1F4C5; 今日推荐</div>
-            <h2><a href="archive/2026-12-19.html">#108 GMV 同比涨了 30%，拆开全是新开的城。什么是同店/可比口径？新店新品怎么从同比里拆出去？</a></h2>
+            <h2><a href="archive/2026-12-20.html">#109 金额是负数、状态写成 UNK、下单时间在明天。行都在、主键也唯一，这还算质量事故吗？合法性和值域规则怎么做？</a></h2>
             <div class="today-meta">
-                <span class="problem-type tag-metric">指标体系</span>
+                <span class="problem-type tag-dq">数据质量</span>
                 <span class="problem-difficulty difficulty-medium">中等</span>
             </div>
             <p style="margin-top:12px; color:var(--text-secondary); font-size:0.9rem;">
-                考察候选人会不会把「同比涨了」当成同一批生意变好。要讲清可比口径：两边窗口都活着的同一批实体（店/城/SKU/渠道）上的指标；新开、下线、新品会让总量同比混进盘子变化。只会背环比同比、或把新店贡献藏进一个涨跌幅，这题就浅了。...
-                <a href="archive/2026-12-19.html">[查看完整讲解]</a>
+                考察候选人会不会把数据质量六维里的「合法性/有效性」从口号落成契约：值允不允许存在。行到了、主键唯一、字段非空，仍可能是负数金额、非法枚举、未来时间、退款大于实付。要能和完整性、准确性、漂移、孤儿键划界，并讲清阻断、隔离、放行。只会背六维度，或把 CHECK 当数据库语法题，这题就浅了。...
+                <a href="archive/2026-12-20.html">[查看完整讲解]</a>
             </p>
         </div>
 
@@ -42,6 +42,12 @@
             <h2>&#x1F4DA; 往期归档</h2>
             <div class="archive-grid">
                 <div class="archive-item">
+            <a href="archive/2026-12-19.html">
+                <div class="archive-date">2026-12-19</div>
+                <div class="archive-title">GMV 同比涨了 30%，拆开全是新开的城。什么是同店/可比口径？新店新品怎么从同比里拆出去？</div>
+                <span class="archive-type problem-type tag-metric">指标体系</span>
+            </a>
+        </div><div class="archive-item">
             <a href="archive/2026-12-18.html">
                 <div class="archive-date">2026-12-18</div>
                 <div class="archive-title">用户等级、活跃档每天都变，放进用户维做 Type2 会把维表打爆。什么是迷你维？和垃圾维、SCD 怎么选？</div>
@@ -724,19 +730,19 @@
             </ul>
         </div><div class="type-card">
             <div class="type-card-header">
+                <span class="problem-type tag-dq">数据质量</span>
+                <span class="type-count">11 题</span>
+            </div>
+            <ul class="type-problem-list">
+                <li><a href="archive/2026-12-20.html">金额是负数、状态写成 UNK、下单时间在明天。行都在、主键也唯一，这还算质量事故吗？合法性和值域规则怎么做？</a><span class="type-item-date">2026-12-20</span></li><li><a href="archive/2026-12-13.html">任务绿了、分区目录也在，怎么证明今天的数是完整的？缺分区、必填空了、行数少，完整性规则怎么设？</a><span class="type-item-date">2026-12-13</span></li><li><a href="archive/2026-12-06.html">同一订单在仓里出现两行，你怎么查？主键不唯一、增量写双了，质量规则怎么做？</a><span class="type-item-date">2026-12-06</span></li><li><a href="archive/2026-11-29.html">字段分布突然变了，你怎么判断是业务变化还是数据质量事故？</a><span class="type-item-date">2026-11-29</span></li><li><a href="archive/2026-11-22.html">事实表关联维表对不上，你怎么处理？未知成员、孤儿事实、参照完整性怎么做？</a><span class="type-item-date">2026-11-22</span></li><li><a href="archive/2026-11-15.html">任务成功但数据是错的。质量门禁怎么做？规则失败时告警、隔离还是熔断下游？</a><span class="type-item-date">2026-11-15</span></li><li><a href="archive/2026-11-09.html">上游加了字段、改了类型，下游作业挂了。数据契约和 Schema 演进你会怎么做？</a><span class="type-item-date">2026-11-09</span></li><li><a href="archive/2026-10-22.html">数仓任务延迟了，你怎么排查？数据新鲜度 SLA 怎么定？</a><span class="type-item-date">2026-10-22</span></li><li><a href="archive/2026-10-15.html">数据血缘是什么？出数据事故时你怎么用它定影响面？</a><span class="type-item-date">2026-10-15</span></li><li><a href="archive/2026-10-09.html">业务库和数仓对不上，你怎么对账？发现差异怎么排查？</a><span class="type-item-date">2026-10-09</span></li><li><a href="archive/2026-09-10.html">数据质量你怎么保障？出过数据事故的话怎么定位？</a><span class="type-item-date">2026-09-10</span></li>
+            </ul>
+        </div><div class="type-card">
+            <div class="type-card-header">
                 <span class="problem-type tag-ab">A/B实验</span>
                 <span class="type-count">10 题</span>
             </div>
             <ul class="type-problem-list">
                 <li><a href="archive/2026-12-15.html">十个实验同时在跑，用户又进推荐又进定价，结果还能信吗？流量层和正交分流怎么设计？</a><span class="type-item-date">2026-12-15</span></li><li><a href="archive/2026-12-08.html">实验同时看了十个指标、又按人群切片，有一个显著就能上线吗？多重比较怎么控制？</a><span class="type-item-date">2026-12-08</span></li><li><a href="archive/2026-12-01.html">实验只对进入某页面的用户生效，没曝光的人能不能从分析里扔掉？ITT 和触发分析怎么做？</a><span class="type-item-date">2026-12-01</span></li><li><a href="archive/2026-11-24.html">用户之间会互相影响时，按人随机的 A/B 还准吗？SUTVA 和溢出效应你会怎么处理？</a><span class="type-item-date">2026-11-24</span></li><li><a href="archive/2026-11-17.html">上线实验前为什么要做 AA 检验？AA 显著了说明什么、你怎么处理？</a><span class="type-item-date">2026-11-17</span></li><li><a href="archive/2026-11-10.html">实验指标很噪、样本量不够，你会怎么做方差缩减？CUPED 原理和适用条件是什么？</a><span class="type-item-date">2026-11-10</span></li><li><a href="archive/2026-10-27.html">A/B 实验为什么不能天天偷看显著性？新奇效应和残留效应怎么处理？</a><span class="type-item-date">2026-10-27</span></li><li><a href="archive/2026-10-13.html">A/B 实验里什么是 SRM？发现分流比例和设计不一致，你会怎么排查？</a><span class="type-item-date">2026-10-13</span></li><li><a href="archive/2026-09-27.html">A/B 实验样本量怎么估算？</a><span class="type-item-date">2026-09-27</span></li><li><a href="archive/2026-09-09.html">A/B 实验的基本原理是什么？如何判断实验是否显著？</a><span class="type-item-date">2026-09-09</span></li>
-            </ul>
-        </div><div class="type-card">
-            <div class="type-card-header">
-                <span class="problem-type tag-dq">数据质量</span>
-                <span class="type-count">10 题</span>
-            </div>
-            <ul class="type-problem-list">
-                <li><a href="archive/2026-12-13.html">任务绿了、分区目录也在，怎么证明今天的数是完整的？缺分区、必填空了、行数少，完整性规则怎么设？</a><span class="type-item-date">2026-12-13</span></li><li><a href="archive/2026-12-06.html">同一订单在仓里出现两行，你怎么查？主键不唯一、增量写双了，质量规则怎么做？</a><span class="type-item-date">2026-12-06</span></li><li><a href="archive/2026-11-29.html">字段分布突然变了，你怎么判断是业务变化还是数据质量事故？</a><span class="type-item-date">2026-11-29</span></li><li><a href="archive/2026-11-22.html">事实表关联维表对不上，你怎么处理？未知成员、孤儿事实、参照完整性怎么做？</a><span class="type-item-date">2026-11-22</span></li><li><a href="archive/2026-11-15.html">任务成功但数据是错的。质量门禁怎么做？规则失败时告警、隔离还是熔断下游？</a><span class="type-item-date">2026-11-15</span></li><li><a href="archive/2026-11-09.html">上游加了字段、改了类型，下游作业挂了。数据契约和 Schema 演进你会怎么做？</a><span class="type-item-date">2026-11-09</span></li><li><a href="archive/2026-10-22.html">数仓任务延迟了，你怎么排查？数据新鲜度 SLA 怎么定？</a><span class="type-item-date">2026-10-22</span></li><li><a href="archive/2026-10-15.html">数据血缘是什么？出数据事故时你怎么用它定影响面？</a><span class="type-item-date">2026-10-15</span></li><li><a href="archive/2026-10-09.html">业务库和数仓对不上，你怎么对账？发现差异怎么排查？</a><span class="type-item-date">2026-10-09</span></li><li><a href="archive/2026-09-10.html">数据质量你怎么保障？出过数据事故的话怎么定位？</a><span class="type-item-date">2026-09-10</span></li>
             </ul>
         </div><div class="type-card">
             <div class="type-card-header">
