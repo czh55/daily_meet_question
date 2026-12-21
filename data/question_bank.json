@@ -5407,5 +5407,62 @@
       "跨字段校验"
     ],
     "anchor": "合法性看值允不允许存在：非空且唯一仍可能非法；核心度量越界要阻断或进隔离仓，禁止把负数金额 COALESCE 成 0。"
+  },
+  {
+    "id": 110,
+    "slug": "spark-job-stage-task-dag",
+    "title": "Spark UI 里一次 count 出了 3 个 Job、12 个 Stage。Job、Stage、Task 是什么关系？失败了重算哪一层？",
+    "category": "大数据计算",
+    "difficulty": "中等",
+    "topics": [
+      "Job",
+      "Stage",
+      "Task",
+      "DAG",
+      "Action"
+    ],
+    "ready": true,
+    "intent": "考察候选人会不会把 Spark Application、Job、Stage、Task 混成一个「任务」。要能从 action 触发讲清：谁提交、DAG 在哪切 Stage、分区怎么变成 Task、失败从哪一层重试。只会背「宽依赖切 Stage」却说不清一次 write 为什么多个 Job、cache 为什么少 Stage、推测执行治的是长尾不是倾斜，这题就浅了。",
+    "framework": [
+      "先拆四层：Application 是整次提交；Job 由一次 action 触发；Stage 切在 Shuffle；Task 是一个 Stage 的一个分区。",
+      "点破懒执行：transformation 只画 DAG，count/collect/write/show 才出 Job。",
+      "Stage：从结果 RDD 往回走，窄依赖 pipeline 在同一 Stage，碰到宽依赖断开。",
+      "失败分层：task 重试 → stage 重提交 → job 失败；推测执行复制慢 task，不打散热 key。",
+      "收口：看 UI 从 Job 点进 Stage 再看 Task 耗时分布；cache 和 AQE 会改你看到的层数。"
+    ],
+    "answer": "一句话：Spark 里「任务」要拆四层。Application 是你提交的那一次应用；一次 action 交一个 Job；Job 按 Shuffle 切开成若干 Stage；每个 Stage 里有多少计算分区，就有多少 Task。count 出了 3 个 Job、12 个 Stage，先问「你点了几次 action、中间有没有 cache、有几次 Shuffle」，不要一上来加 executor。\n\n**开口先拆四层，混成一个词这题就没了。**\n- **Application**：`spark-submit` / 一个 SparkSession 活着的整段生命周期。YARN 上一个 applicationId，Driver 一颗，Executor 若干。UI 左上角那个应用，不是一次 count。\n- **Job**：Driver 上碰到一个 **action**，DAGScheduler 交一个 Job。`count`、`collect`、`take`、`show`、`write`、`foreach`、`head` 都会。`map` / `filter` / `join` 只是 transformation，画图不跑。\n- **Stage**：一个 Job 的 DAG 按 **宽依赖** 切开。同一 Stage 里窄依赖 pipeline，数据不换节点；Stage 边界就是 Shuffle 写文件、下游再拉。\n- **Task**：一个 Stage 的一个分区。200 个计算分区 ≈ 200 个 task；核数决定同时跑几个，不决定一共有几个。\n\n口令：Application 是工地，Job 是一次验收，Stage 是中间要过的门（Shuffle），Task 是每个门里的一块砖。\n\n**为什么一次 count 会有 3 个 Job？** 常见不是「Spark 算错了」，是你其实交了三次 action。\n```python\ndf = spark.read.parquet(path).filter(\"dt='2026-12-21'\")\nprint(df.count())          # Job 1\nprint(df.select(\"user_id\").distinct().count())  # Job 2：又一次 action，前面没 cache 会重读\ndf.write.mode(\"overwrite\").parquet(out)  # Job 3：write 也是 action\n```\n每个 action 各自从根扫到达式。中间没有 `cache` / `persist`，读和 filter 会做三遍。UI 上看 3 个 Job 是正常的。notebook 里随手 `df.show()`、`df.count()`、再 `display(df)`，Job 会堆起来——这是交互习惯，不是集群坏了。\n\n一张 DataFrame 上连续两个 action，第二个 Job 能不能少 Stage，看血缘有没有被掐断：\n- **没 cache**：第二个 Job 从文件扫描重算整条链。\n- **cache 且已物化**（前面的 action 已经触发过一次）：第二个 Job 从缓存块起跳，扫描 Stage 没了（#82）。\n- **checkpoint**：血缘砍断，后续 Job 从 checkpoint 目录读，更像一张新表。\n\n**Stage 怎么切，和窄/宽依赖那题对齐，但要落到「你在 UI 里数得清」。**\n从最终 RDD 往回走：一路窄依赖（`map`、`filter`、`select`、已同分区的 map-side 操作）还在同一个 Stage 里流水；碰到宽依赖（`groupBy`、`join` 未同分区、`distinct`、`repartition`、`orderBy`）就断开，上游成为父 Stage。所以「有几次 Shuffle，大致有几个 Shuffle Stage」；扫描端通常还有一个 Result/ShuffleMap 之前的读 Stage。\n```\n读 parquet → filter → map          # Stage 0（窄，pipeline）\n     \\ Shuffle（groupBy user_id）\n聚合后再 join 小维表（未广播）     # Stage 1\n     \\ Shuffle（sort-merge join）\nwrite                              # Stage 2\n```\n口述时主动补三句边界：\n1. **已 co-partition 的 join 可以不切新 Shuffle Stage**（窄依赖那题）：两边按同一键、同一分区数排过，优化器可以 map-side 合并。\n2. **AQE（#75）会在运行中改后续 Stage**：合并过细分区、SMJ 改广播、拆倾斜分区，所以 Initial Plan 的 Stage 数 ≠ Final Plan。以 UI 上 AdaptiveSparkPlan 的 isFinalPlan 为准。\n3. **`repartition(n)` 自己就是一次 Shuffle**（#103）：你写着玩的打散，会多一个 Stage。循环里反复 repartition，Job 里 Stage 会无意义地涨。\n\n**Task 是并行度，不是「机器数」。**\n- 一个 Stage 的 task 数 = 该 Stage 的计算分区数。读 200 个文件 ≈ 200 个 task；Shuffle 之后变成 `spark.sql.shuffle.partitions`（或 AQE 合并后的数）。\n- 10 个 executor × 4 核，同时最多约 40 个 task；200 个 task 分五波跑完。加机器缩短墙钟时间，不减少 task 总数。\n- 看 Stage 页的 Task 耗时分布：中位数 8 秒、最大值 40 分钟，那是倾斜或推测执行的主场，不是「再加 200 个分区」一句话能结束。\n\n**失败了重算哪一层——面试按半径说，别说「重跑作业」。**\n1. **Task 失败**（单分区 OOM、网络丢 shuffle 块、被抢占）：默认重试 `spark.task.maxFailures`（常见 4）。窄依赖 Stage 里，失败 task 只需重算自己这条 pipeline；Shuffle 读失败要去拉父 Stage 的 map 输出，文件丢了才升级。\n2. **Stage 失败 / FetchFailed**：下游发现 shuffle 文件找不到（executor 丢了、磁盘清理）。DAGScheduler **重提交整个父 ShuffleMap Stage**，再重跑当前 Stage。这就是宽依赖容错贵：门后的货要再过一次门。\n3. **Job 失败**：重试次数用尽，action 抛异常。Application 往往还活着，下一个 action 仍可交新 Job。Driver 挂了才是整个 Application 没了（OOM 那题认人）。\n4. **推测执行（speculation）**：同一个 task 跑太久，调度再复制一份到别的 executor，谁先完用谁。治的是**机器慢、GC、磁盘抖**这种长尾，**不是热 key**。热 key 的两份副本一样慢，还多占核。倾斜要加盐/拆分区（#9、#75），不要把 `spark.speculation=true` 当万能药。\n\n口令：task 挂了重这块砖；shuffle 文件丢了重这道门；action 失败才是这次验收没过；工地倒了才是 Application 挂。\n\n**怎么在 UI 里对上这四层，这是加分句。**\n- Jobs 页：一行一个 action，描述常带 `count at ...` / `parquet at ...`，对得上代码行。\n- 点进 Job 看 DAG：蓝框是 Stage，箭头是 Shuffle。Stage 状态绿色不等于数据对，只等于 task 都跑完。\n- Stage 页看 **Shuffle Read/Write**、**Spill**、**task 时间直方图**。一个 task Shuffle Read 12GB、其余 80MB，是倾斜，不是 Job 切多了。\n- SQL 页（DataFrame/SQL）：物理计划和 AdaptiveSparkPlan，用来对「我以为 2 个 Stage、实际 AQE 合成了 1 个」。\n- Executors 页看哪颗 JVM 死了，别在 Jobs 页上调内存。\n\n**和相邻题划界，面试主动说。**\n- **窄/宽依赖 (#26)**：讲为什么切 Stage。本题讲切完之后的四层名字、谁触发、失败从哪重。\n- **计算分区 (#103)**：讲 task 数量从哪来。本题讲 task 在 Job/Stage 树里的位置。\n- **Shuffle / 倾斜 (#9)**：讲税和热点 key。本题讲税交在哪一道门、丢了重哪一层。\n- **AQE (#75)**：运行中改后续 Stage 和分区；本题的 Stage 数以 Final Plan 为准。\n- **cache (#82)**：掐血缘，让后续 Job 少 Stage；没 action 的 cache 仍是空头支票。\n- **Driver/Executor OOM (#96)**：Driver 挂 = Application 没了，Jobs 页一起消失；某个 task OOM = 这一层重试。\n\n口述案例：支付 DWD 作业，notebook 先 `df.count()` 看行数，再 `df.groupBy(\"city\").count().show()`，再 `df.write`。UI 三个 Job：第一个 1 个 Stage（扫描+count）；第二个 2 个 Stage（扫描 + Shuffle 聚合）；第三个又从扫描走一遍，因为没 cache。有人把第三个 Job 的 12 分钟当成「write 很慢」，其实 8 分钟花在重复读。改成第一次 count 前 `persist(MEMORY_AND_DISK)`，后两个 Job 少了扫描 Stage，墙钟减半。另一例：Stage 3 一个 task 失败 4 次后 Job 红，Shuffle Read 显示该分区是中位数 40 倍——重试没用，要打散 key，不是把 `maxFailures` 改成 10。\n\n收尾：面试官要听「action 出 Job → Shuffle 切 Stage → 分区变 Task → 失败按 task/stage/job 分层重试」。能主动说多次 action 会多个 Job、cache 能让后续 Job 少 Stage、推测执行不治倾斜，这题就过了。",
+    "followups": [
+      {
+        "q": "同一个 DataFrame 上连续 count 再 write，为什么 UI 里是两个 Job？cache 之后第二个 Job 的 Stage 为什么变少？没触发 action 就 persist 有用吗？",
+        "a": "每个 action 各自提交一个 Job，Driver 不会因为「是同一棵 DAG」就合并验收。没有物化时，两个 Job 都从数据源重算，扫描 Stage 会出现两次。`persist` 之后必须先有一次 action 把块写进 storage（或磁盘档），第二个 Job 的 DAG 在缓存边界截断，扫描/早期 Stage 不再出现。只 `persist` 不 action：缓存是空的，两个 Job 仍然全算，Storage 页没有块。checkpoint 更狠，血缘直接换成路径，后续 Job 看起来像读一张新表。交互里少 action、必须看样本就 `take`/`limit` 后写抽样表，不要 `count`+`show`+`write` 连打三次。"
+      },
+      {
+        "q": "一个 task 挂了、一个 Stage 的 shuffle 文件丢了、Driver 堆爆了，分别从哪一层恢复？推测执行为什么治不好热 key？",
+        "a": "task 失败：同一 Stage 重试该分区，窄依赖只重算这条 pipeline。Shuffle 文件丢了（FetchFailed、executor lost）：父 ShuffleMap Stage 整段重提交，再跑当前 Stage，这是宽依赖的税。Driver OOM / AM 被杀：Application 没了，Job/Stage 树一起消失，重试的是整次提交，加 executor 内存救不了（#96）。推测执行是把慢 task 再复制一份抢跑，假设「同一分区在别的机器上会更快」。热 key 让这一分区天生大，两份副本一样慢，还多占核、多一份 shuffle 读。长尾先看 task 直方图：全体慢是资源/扫描；一根针是倾斜或坏盘。一根针用加盐、AQE skew join、拆分区，不要开着 speculation 假装没有热点。"
+      },
+      {
+        "q": "Spark UI 的 Jobs 页、Stages 页、SQL 页各看什么？AQE 打开后 Stage 数对不上代码里的 Shuffle 次数，听谁的？",
+        "a": "Jobs 页对 action：有几个 Job、每个 Job 对应哪行代码、墙钟时间。Stages 页对 Shuffle 和倾斜：Shuffle Read/Write、Spill、task 耗时分布、失败原因。SQL 页对计划：Physical Plan、Join 策略、AdaptiveSparkPlan 的 Initial vs Final。代码里数宽依赖只能猜「编译期大概几个 Shuffle Stage」；AQE 会合并过细分区、把 SMJ 改成广播（少一次大表 Shuffle）、把倾斜分区拆成多个 task（Stage 还在，task 变多）。以 Final Plan 和 Stages 页实际跑完的 Stage 为准。SQL 页没有 AdaptiveSparkPlan 却以为开了 AQE，那是开关没生效或走了 RDD 路径。定位永远从失败 Job → 最慢 Stage → 最慢 Task，不要在 Application 层调一个无关参数。"
+      }
+    ],
+    "pitfalls": [
+      "把 YARN application、一次 count、一个 Stage 都叫「任务」，加资源加错层",
+      "以为 transformation 就会跑，UI 上看不到 Job 却怪集群排队",
+      "同一 DF 上 count+show+write 三个 Job 重复扫描，却抱怨 write 慢",
+      "persist 之后不等 action 物化，以为后面的 Job 会少 Stage",
+      "task 失败就把 spark.task.maxFailures 调很大，热 key 的分区永远重试到死",
+      "开推测执行当倾斜治理，热点分区被复制后更抢核",
+      "用代码里的 Shuffle 次数硬对 UI Stage 数，忽略 AQE Final Plan",
+      "Driver 挂了还在调 spark.executor.memory 和 shuffle.partitions"
+    ],
+    "keywords": [
+      "Job",
+      "Stage",
+      "Task",
+      "DAG",
+      "Action",
+      "推测执行"
+    ],
+    "anchor": "Action 才出 Job，Shuffle 才切 Stage，分区才是 Task；失败按 task → stage → job 分层重试，推测执行治长尾不治热 key。"
   }
 ]

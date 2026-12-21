@@ -652,5 +652,11 @@
     "slug": "dq-validity-domain-constraint",
     "title": "金额是负数、状态写成 UNK、下单时间在明天。行都在、主键也唯一，这还算质量事故吗？合法性和值域规则怎么做？",
     "category": "数据质量"
+  },
+  {
+    "date": "2026-12-21",
+    "slug": "spark-job-stage-task-dag",
+    "title": "Spark UI 里一次 count 出了 3 个 Job、12 个 Stage。Job、Stage、Task 是什么关系？失败了重算哪一层？",
+    "category": "大数据计算"
   }
 ]

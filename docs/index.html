@@ -15,7 +15,7 @@
             <a href="index.html" class="logo">
                 <span class="logo-icon">&#x25C7;</span>
             </a>
-            <span class="header-date">2026-12-20</span>
+            <span class="header-date">2026-12-21</span>
         </div>
     </header>
 
@@ -27,14 +27,14 @@
 
         <div class="today-problem">
             <div class="today-label">&#x1F4C5; 今日推荐</div>
-            <h2><a href="archive/2026-12-20.html">#109 金额是负数、状态写成 UNK、下单时间在明天。行都在、主键也唯一，这还算质量事故吗？合法性和值域规则怎么做？</a></h2>
+            <h2><a href="archive/2026-12-21.html">#110 Spark UI 里一次 count 出了 3 个 Job、12 个 Stage。Job、Stage、Task 是什么关系？失败了重算哪一层？</a></h2>
             <div class="today-meta">
-                <span class="problem-type tag-dq">数据质量</span>
+                <span class="problem-type tag-bigdata">大数据计算</span>
                 <span class="problem-difficulty difficulty-medium">中等</span>
             </div>
             <p style="margin-top:12px; color:var(--text-secondary); font-size:0.9rem;">
-                考察候选人会不会把数据质量六维里的「合法性/有效性」从口号落成契约：值允不允许存在。行到了、主键唯一、字段非空，仍可能是负数金额、非法枚举、未来时间、退款大于实付。要能和完整性、准确性、漂移、孤儿键划界，并讲清阻断、隔离、放行。只会背六维度，或把 CHECK 当数据库语法题，这题就浅了。...
-                <a href="archive/2026-12-20.html">[查看完整讲解]</a>
+                考察候选人会不会把 Spark Application、Job、Stage、Task 混成一个「任务」。要能从 action 触发讲清：谁提交、DAG 在哪切 Stage、分区怎么变成 Task、失败从哪一层重试。只会背「宽依赖切 Stage」却说不清一次 write 为什么多个 Job、cache 为什么少 Stag...
+                <a href="archive/2026-12-21.html">[查看完整讲解]</a>
             </p>
         </div>
 
@@ -42,6 +42,12 @@
             <h2>&#x1F4DA; 往期归档</h2>
             <div class="archive-grid">
                 <div class="archive-item">
+            <a href="archive/2026-12-20.html">
+                <div class="archive-date">2026-12-20</div>
+                <div class="archive-title">金额是负数、状态写成 UNK、下单时间在明天。行都在、主键也唯一，这还算质量事故吗？合法性和值域规则怎么做？</div>
+                <span class="archive-type problem-type tag-dq">数据质量</span>
+            </a>
+        </div><div class="archive-item">
             <a href="archive/2026-12-19.html">
                 <div class="archive-date">2026-12-19</div>
                 <div class="archive-title">GMV 同比涨了 30%，拆开全是新开的城。什么是同店/可比口径？新店新品怎么从同比里拆出去？</div>
@@ -707,10 +713,10 @@
         </div><div class="type-card">
             <div class="type-card-header">
                 <span class="problem-type tag-bigdata">大数据计算</span>
-                <span class="type-count">13 题</span>
+                <span class="type-count">14 题</span>
             </div>
             <ul class="type-problem-list">
-                <li><a href="archive/2026-12-14.html">作业 200 个 task，写出 2 万个小文件；或者 1 个 task 跑一夜。repartition 和 coalesce 怎么选？跟写表 partitionBy 是一回事吗？</a><span class="type-item-date">2026-12-14</span></li><li><a href="archive/2026-12-07.html">Spark 作业 OOM 了，怎么判断是 Driver 还是 Executor？统一内存里 execution 和 storage 怎么抢？</a><span class="type-item-date">2026-12-07</span></li><li><a href="archive/2026-11-30.html">Spark 里为什么尽量不用 Python UDF？必须用时普通 UDF、Pandas UDF 和内置函数怎么选？</a><span class="type-item-date">2026-11-30</span></li><li><a href="archive/2026-11-23.html">Spark 里 cache、persist 和 checkpoint 有什么区别？什么时候该缓存，什么时候会越缓存越慢？</a><span class="type-item-date">2026-11-23</span></li><li><a href="archive/2026-11-16.html">Spark 开了 AQE 为什么还 Shuffle 爆炸？自适应执行到底改分区、改 Join 还是改倾斜？</a><span class="type-item-date">2026-11-16</span></li><li><a href="archive/2026-11-11.html">Hive/Spark 离线数仓和 ClickHouse、Doris、StarRocks 怎么分工？分析加速层你会怎么设计？</a><span class="type-item-date">2026-11-11</span></li><li><a href="archive/2026-10-23.html">行式存储和列式存储有什么区别？数仓为什么常用 Parquet？</a><span class="type-item-date">2026-10-23</span></li><li><a href="archive/2026-10-18.html">Hive/Spark 里的小文件问题是什么？怎么产生、有什么危害、怎么治理？</a><span class="type-item-date">2026-10-18</span></li><li><a href="archive/2026-10-16.html">流式计算里迟到数据怎么处理？Watermark 是什么？</a><span class="type-item-date">2026-10-16</span></li><li><a href="archive/2026-10-08.html">Spark 里 Broadcast Join 和 Shuffle Join 有什么区别？怎么选？</a><span class="type-item-date">2026-10-08</span></li><li><a href="archive/2026-09-28.html">Spark 窄依赖和宽依赖的区别？</a><span class="type-item-date">2026-09-28</span></li><li><a href="archive/2026-09-15.html">Hive/数仓里分区和分桶的区别是什么？怎么用？</a><span class="type-item-date">2026-09-15</span></li><li><a href="archive/2026-09-11.html">Spark 作业里 Shuffle 是什么？常见 OOM / 数据倾斜怎么处理？</a><span class="type-item-date">2026-09-11</span></li>
+                <li><a href="archive/2026-12-21.html">Spark UI 里一次 count 出了 3 个 Job、12 个 Stage。Job、Stage、Task 是什么关系？失败了重算哪一层？</a><span class="type-item-date">2026-12-21</span></li><li><a href="archive/2026-12-14.html">作业 200 个 task，写出 2 万个小文件；或者 1 个 task 跑一夜。repartition 和 coalesce 怎么选？跟写表 partitionBy 是一回事吗？</a><span class="type-item-date">2026-12-14</span></li><li><a href="archive/2026-12-07.html">Spark 作业 OOM 了，怎么判断是 Driver 还是 Executor？统一内存里 execution 和 storage 怎么抢？</a><span class="type-item-date">2026-12-07</span></li><li><a href="archive/2026-11-30.html">Spark 里为什么尽量不用 Python UDF？必须用时普通 UDF、Pandas UDF 和内置函数怎么选？</a><span class="type-item-date">2026-11-30</span></li><li><a href="archive/2026-11-23.html">Spark 里 cache、persist 和 checkpoint 有什么区别？什么时候该缓存，什么时候会越缓存越慢？</a><span class="type-item-date">2026-11-23</span></li><li><a href="archive/2026-11-16.html">Spark 开了 AQE 为什么还 Shuffle 爆炸？自适应执行到底改分区、改 Join 还是改倾斜？</a><span class="type-item-date">2026-11-16</span></li><li><a href="archive/2026-11-11.html">Hive/Spark 离线数仓和 ClickHouse、Doris、StarRocks 怎么分工？分析加速层你会怎么设计？</a><span class="type-item-date">2026-11-11</span></li><li><a href="archive/2026-10-23.html">行式存储和列式存储有什么区别？数仓为什么常用 Parquet？</a><span class="type-item-date">2026-10-23</span></li><li><a href="archive/2026-10-18.html">Hive/Spark 里的小文件问题是什么？怎么产生、有什么危害、怎么治理？</a><span class="type-item-date">2026-10-18</span></li><li><a href="archive/2026-10-16.html">流式计算里迟到数据怎么处理？Watermark 是什么？</a><span class="type-item-date">2026-10-16</span></li><li><a href="archive/2026-10-08.html">Spark 里 Broadcast Join 和 Shuffle Join 有什么区别？怎么选？</a><span class="type-item-date">2026-10-08</span></li><li><a href="archive/2026-09-28.html">Spark 窄依赖和宽依赖的区别？</a><span class="type-item-date">2026-09-28</span></li><li><a href="archive/2026-09-15.html">Hive/数仓里分区和分桶的区别是什么？怎么用？</a><span class="type-item-date">2026-09-15</span></li><li><a href="archive/2026-09-11.html">Spark 作业里 Shuffle 是什么？常见 OOM / 数据倾斜怎么处理？</a><span class="type-item-date">2026-09-11</span></li>
             </ul>
         </div><div class="type-card">
             <div class="type-card-header">
