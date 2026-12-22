@@ -1,0 +1,160 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>新客只占 10%，随机一抽处理组里新客少了一半。分层随机化怎么做？和事后分层、CUPED 有什么区别？ | 每日面试问答</title>
+    <link rel="stylesheet" href="../style.css">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&family=Noto+Sans+SC:wght@400;500;600;700&display=swap" rel="stylesheet">
+</head>
+<body>
+    <header class="site-header">
+        <div class="container">
+            <a href="../index.html" class="logo">
+                <span class="logo-icon">&#x25C7;</span>
+            </a>
+            <span class="header-date">2026-12-22</span>
+        </div>
+    </header>
+
+    <main class="container">
+        <article class="problem-card">
+            <header class="problem-header">
+                <div class="problem-meta">
+                    <span class="problem-id">#111</span>
+                    <span class="problem-type tag-ab">A/B实验</span>
+                    <span class="problem-difficulty difficulty-medium">中等</span>
+                </div>
+                <h1 class="problem-title">新客只占 10%，随机一抽处理组里新客少了一半。分层随机化怎么做？和事后分层、CUPED 有什么区别？</h1>
+                <div class="topic-row"><span class="topic-chip">分层随机化</span><span class="topic-chip">区组</span><span class="topic-chip">事后分层</span><span class="topic-chip">协变量平衡</span><span class="topic-chip">CUPED</span></div>
+            </header>
+
+            <section class="section">
+                <h2 class="section-title">
+                    <span class="section-icon">&#x1F3AF;</span>
+                    考察意图
+                </h2>
+                <div class="problem-description">
+                    <p>考察候选人会不会把「哈希已经 50/50」当成分层。要讲清简单随机化在稀有层上会抽歪、真分层是设计阶段在层内钉死分流比、事后分层是分析阶段再加权、CUPED 吃连续实验前指标。只会说「按新老客再切一刀」或把 stratum 塞进哈希盐就当分层，这题就浅了。</p>
+                </div>
+            </section>
+
+            <section class="section">
+                <h2 class="section-title">
+                    <span class="section-icon">&#x1F4D0;</span>
+                    回答框架
+                </h2>
+                <div class="framework-box">
+                    <ol class="answer-framework"><li>先点破事故：整体 50/50 ≠ 每一层 50/50；新客 10% 时处理组新客人数是二项波动，可以少一半。</li><li>真分层是设计：层内钉死计数（对半分 / 区组），不是把层名加进 hash 盐。</li><li>分析：层内效应按资格人数加权合成；回归加层哑变量；禁止删空层、禁止用处理后变量当层。</li><li>三件套：分层随机（设计钉计数）vs 事后分层（分析救成分）vs CUPED（连续 X 减噪）。</li><li>收口：层要预注册、入组前已知、格子不能太碎；能分层尽量分层，层内还能 CUPED。</li></ol>
+                </div>
+            </section>
+
+            <section class="section highlight-box">
+                <h2 class="section-title">
+                    <span class="section-icon">&#x1F4AC;</span>
+                    参考答案（口述版）
+                </h2>
+                <div class="answer-body">
+                    <p>一句话：简单随机化只保证整体在期望上 50/50。新客只有 10% 时，处理组里新客人数跟着二项波动，运气差可以少一半。分层随机化是设计阶段在每一层里钉死分流比；事后分层是分析阶段再加权；CUPED 吃的是连续的实验前指标。把层名塞进哈希盐，不是分层。</p>
+<p><strong>先把事故钉死，别一上来背公式。</strong> 首页改版，主指标新客次日留存。总体 2 万实验用户，新客大约 2000。简单哈希 50/50 之后，处理组新客 870、对照 1130——整体 SRM 还过得去，新客层已经歪了。新客留存本身比老客低一截；处理组更「老」，粗 ATE 会被成分差拖着走。业务还说「这改动就是给新客看的」，你却在新客上欠功效。</p>
+<p>口令：整体 50/50 ≠ 每一层 50/50。哈希在期望上对任何入组前切片都公平，但不消灭稀有层的抽样误差。</p>
+<p><strong>哈希不是分层——这是面试最容易装懂的一句。</strong> <code>hash(user_id + salt) % 100 &lt; 50</code> 对每个用户独立抛硬币。给定一层 n_s 个人，进处理的人数近似 Binomial(n_s, 0.5)，方差 n_s/4。n_s=200 时标准差大约 7，偏 20 个很常见；n_s=40 时一边 12 一边 28 也不稀奇，甚至出现空臂。把 stratum 拼进盐：</p>
+<pre><code># 这仍是每人一枚硬币，层内计数照样二项
+bucket = int(hashlib.md5(f"{user_id}:{salt}:{stratum}".encode()).hexdigest(), 16) % 100
+arm = "T" if bucket &lt; 50 else "C"</code></pre>
+<p>盐里加层名只是换了一把刀，没有钉死人数。</p>
+<p>真分层（blocking / stratified assignment）要在层内<strong>控制计数</strong>：</p>
+<pre><code>-- 离线入组：每一层恰好一半（最多差 1）
+WITH ranked AS (
+  SELECT
+    user_id,
+    stratum,
+    ROW_NUMBER() OVER (
+      PARTITION BY stratum
+      ORDER BY CONV(SUBSTR(MD5(CONCAT(user_id, :salt)), 1, 8), 16, 10)
+    ) AS rn,
+    COUNT(*) OVER (PARTITION BY stratum) AS n_s
+  FROM eligible
+)
+SELECT
+  user_id,
+  stratum,
+  CASE WHEN rn &lt;= CEIL(n_s / 2.0) THEN 'T' ELSE 'C' END AS bucket
+FROM ranked;</code></pre>
+<p>要点：<code>PARTITION BY stratum</code> 之后再按哈希排序、对半分——哈希只提供层内的随机次序，<strong>切分比例是数出来的，不是每人抛硬币抛出来的</strong>。在线流式做不到一次性对半分，就用<strong>层内区组</strong>：每一层维护长度为 2 或 4 的随机块（把 T,C 或 T,T,C,C 打乱），来一个填一个。层计数永远咬着分流比，偏差最多是一个块那么大。不要用全站一个计数器——那又退回简单随机，稀有层照样歪。</p>
+<p><strong>分析必须认这张层表，不要当普通 A/B 再平均一次。</strong> 层内效应 <code>δ_s = ȳ_{T,s} − ȳ_{C,s}</code>，总体 ATE：<br><code>δ̂ = Σ_s w_s δ_s</code>，权重 <code>w_s</code> 用<strong>层的资格人数占比</strong>（设计权重），不是处理后还活着的人，也不是「哪一层样本多听哪一层」。回归写法是同一件事：<code>Y ~ T + stratum_dummies</code>；若预注册要看异质，用 <code>T * stratum</code>，但多重比较按预注册的层数算，不要把 12 个切片里最亮的当通行证。加分：同时报合成 ATE 和预注册层的层内效应。新客层单独 powered 不够，就别拿新客切片做上线依据。</p>
+<p>高压线：</p>
+<pre><code>-- 错：发现某层处理组太少，把这层从分析里删掉
+WHERE stratum != 'new_user'
+
+-- 错：按实验期是否活跃重分层
+WHERE last_active_dt &gt;= experiment_start</code></pre>
+<p>空层、稀有层删掉会改总体；用实验期行为当层，随机化被下游污染，和触发分析同一病。</p>
+<p><strong>三件套划界，开口要能一张表说完。</strong><br>1. <strong>分层随机</strong>：入组前做。吃离散、预注册、入组时已知的因子。保证层内计数钉死，稀有层不会抽空。<br>2. <strong>事后分层</strong>：已经简单随机化了，分析时按同样的离散层再加权 / 加哑变量。大样本下把成分差拉回来，效率和分层设计接近。<strong>救不了空臂</strong>——某一层处理组是 0，权重再精也没有层内对照。<br>3. <strong>CUPED</strong>：分析阶段用连续实验前 X 残差化，方差乘 (1−ρ²)。不保证层计数，也不替代分层。</p>
+<p>能分层尽量分层（不花钱的平衡），层内再 CUPED（连续基线）。已经简单随机化、层还在、没有空臂：事后分层或回归调整把基线差减掉，和 CUPED 是亲戚。层已经空了或层内 SRM 爆了：作废重开，不要加权粉饰。</p>
+<p><strong>层怎么切，切多少。</strong><br>1. 预注册 1～3 个<strong>入组前就能取到</strong>、且与 Y 相关的因子：新老、端（iOS/Android）、城市层级。不要把性别 × 城市 × 渠道 × 机型叉成 80 格，格子里没人就等于没分层。<br>2. 每一格每臂至少够算一个均值。连续指标每格每臂几十上百；转化率更要。格太碎就合并（三线及以下合成一层）。<br>3. 主指标如果就是「新客留存」，新老必须是层，而且新客层单独算样本量（#27），不要拿总体 n 当新客 n。<br>4. 层键要稳定：用入组当天的新老定义，不要用实验结束时的新老（实验里活成老客了）。</p>
+<p><strong>和邻近几题划界。</strong><br>- <strong>样本量 (#27)</strong>：n ≈ 16σ²/δ²。分层把层间方差从误差里拿掉，同样 MDE 人更少；稀有层若要单独决策，n 按该层算。<br>- <strong>CUPED (#69)</strong>：分析阶段连续 X。分层是设计阶段离散层。CUPED 追问里点过「能分层尽量分层」——本题把它展开成可落地的入组 SQL。<br>- <strong>SRM (#41)</strong>：整体比例不对先停。分层之后要看<strong>层内 SRM</strong>：整体 50/50、新客 30/70，照样停。<br>- <strong>正交层 (#104)</strong>：多实验怎么共享流量。本题是<strong>一个实验内部</strong>按协变量切块。别把「流量层」和「分层随机的层」叫成同一个词。<br>- <strong>多重比较 / 人群切片 (#97)</strong>：事后切片钓鱼。本题的层是预注册的设计因子，层内效应可以报，但不能把未注册切片里最亮的那个当通行证。<br>- <strong>SUTVA / cluster (#83)</strong>：干扰时随机单元升级成群。本题随机单元仍是人，只是按人的属性分块。</p>
+<p>口述例子：新客占比 10% 的首页实验，哈希入组后处理组新客少 28%。粗 ATE 次留 +0.3pp 不显著；按新老事后加权变成 +0.8pp；新客层内其实 +2.1pp、老客接近 0。正确动作：下一轮按新老分层随机，新客层单独 powered，主指标预注册为新客次留，总体 ATE 当护栏。当场不要用「删掉老客重跑」当结论——那是换总体。另一例：把「实验期是否打开过新功能」当层，处理组打开率更高，层权重被处理改掉，ATE 被自己污染。</p>
+<p>收尾：面试官要听「简单随机只保证期望 → 真分层是层内钉死计数，不是盐里加层名 → 分析按层权合成 → 事后分层救成分、救不了空臂 → 能分层再 CUPED」。能主动说哈希≠分层、层必须入组前已知、流量层≠分层的层，这题就过了。</p>
+                </div>
+            </section>
+
+            <section class="section">
+                <h2 class="section-title">
+                    <span class="section-icon">&#x1F50D;</span>
+                    关键词
+                </h2>
+                <div class="keyword-row"><span class="keyword-chip">分层随机化</span><span class="keyword-chip">区组</span><span class="keyword-chip">事后分层</span><span class="keyword-chip">协变量平衡</span><span class="keyword-chip">哈希≠分层</span><span class="keyword-chip">CUPED</span></div>
+            </section>
+
+            <section class="section">
+                <h2 class="section-title">
+                    <span class="section-icon">&#x1F4AD;</span>
+                    面试官可能的追问
+                </h2>
+                <div class="followups">
+                    <div class="followup-item">
+            <h4>追问 1：哈希盐里拼上 stratum，为什么还不是分层？在线流式入组怎么做区组？</h4>
+            <div class="followup-answer"><p>每人独立抛硬币，层内进处理人数仍是二项，方差 n_s/4。盐里加层名只换了一把哈希，没有约束计数。真分层要在层内控制人数：离线用 PARTITION BY stratum 排序后对半分；在线每一层自己维护长度为 2 或 4 的随机块，来一个用户填一个格子，块用完再抽下一块。全站共用一个计数器或每次请求 rand()，稀有层照样歪。体检：入组表按层做 2×2，每层分流比应钉在设计值附近（差最多一个块）；只看总体 50/50 会漏掉新客 30/70。</p></div>
+        </div>
+<div class="followup-item">
+            <h4>追问 2：已经简单随机化跑了两周，能不能事后分层？和 CUPED、回归 Y~T+层 怎么选？某一层处理组快空了怎么办？</h4>
+            <div class="followup-answer"><p>能事后分层，前提是层在入组前已知、没有空臂、没有 SRM。用资格人数做权重，或回归 Y ~ T + 层哑变量，大样本下和分层设计的 ATE 同一件事，把成分差减掉。CUPED 吃连续实验前 X，和离散层不互斥：层哑变量 + 实验前同指标残差可以一起做。层已经空了或层内 10:90：加权是除以 0 或把结论押在几个人上，不要粉饰，作废重开，下一轮改分层设计。CUPED 也救不了空臂——没有处理组观测就没有层内差。</p></div>
+        </div>
+<div class="followup-item">
+            <h4>追问 3：层切多细？新客是主指标时样本量怎么算？和流量层、人群切片钓鱼怎么划界？</h4>
+            <div class="followup-answer"><p>预注册 1～3 个入组前因子，每一格每臂要够算均值；叉太碎就合并。新客是决策人群：样本量按新客层的 σ、MDE 单独算，总体 n 再按占比倒推，不要拿全量用户的 n 当新客 n。流量层是多实验怎么分蛋糕（#104），分层随机是一个实验内部按协变量分块，两个词不要混用。人群切片钓鱼是事后在未注册切片上找亮点（#97）；预注册的层内效应可以报，仍要管多重比较。未预注册的切片最多进探索池，不能当上线通行证。</p></div>
+        </div>
+                </div>
+            </section>
+
+            <section class="section pitfalls-section">
+                <h2 class="section-title">
+                    <span class="section-icon">&#x26A0;&#xFE0F;</span>
+                    常见踩坑
+                </h2>
+                <div class="pitfalls">
+                    <ul class="pitfall-list"><li>把 hash(user_id+stratum) 当成分层随机化，层内计数仍是二项波动</li><li>整体 SRM 过了就过，不看稀有层已经抽歪甚至空臂</li><li>用实验期行为（是否活跃、是否点击）当层，把处理效应吃进权重</li><li>格子叉太碎出现空臂，再把空层从分析里删掉改总体</li><li>把分层随机的「层」和正交分流的「流量层」混成一个词</li><li>事后在未预注册的切片上找亮点，当成分层设计的异质效应</li><li>以为分层可以替代 CUPED，或以为 CUPED 能钉死层计数</li></ul>
+                </div>
+            </section>
+
+            <section class="section anchor-section">
+                <h2 class="section-title">
+                    <span class="section-icon">&#x1F9E0;</span>
+                    记忆锚点
+                </h2>
+                <blockquote class="anchor-quote">哈希只保证期望 50/50，不是分层；真分层是层内钉死计数。事后分层救成分差、救不了空臂；能分层尽量分层，层内再 CUPED。</blockquote>
+            </section>
+        </article>
+    </main>
+
+    <footer class="site-footer">
+        <div class="container">
+            <p>每日面试问答 &mdash; 用结构化口述，把「知道名词」练成「答得出深度」</p>
+            <p class="footer-meta">基于 <a href="https://github.com/czh55/daily_meet_question">daily_meet_question</a> · Cursor Automations 自动生成</p>
+        </div>
+    </footer>
+</body>
+</html>
