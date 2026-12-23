@@ -664,5 +664,11 @@
     "slug": "ab-stratified-randomization-blocking",
     "title": "新客只占 10%，随机一抽处理组里新客少了一半。分层随机化怎么做？和事后分层、CUPED 有什么区别？",
     "category": "A/B实验"
+  },
+  {
+    "date": "2026-12-23",
+    "slug": "biz-cannibalization-increment-vs-substitution",
+    "title": "新品频道 GMV 很好看，老品掉了一截。怎么判断是增量还是互噬？互噬怎么量化？",
+    "category": "业务分析"
   }
 ]
