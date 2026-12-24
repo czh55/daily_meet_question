@@ -670,5 +670,11 @@
     "slug": "biz-cannibalization-increment-vs-substitution",
     "title": "新品频道 GMV 很好看，老品掉了一截。怎么判断是增量还是互噬？互噬怎么量化？",
     "category": "业务分析"
+  },
+  {
+    "date": "2026-12-24",
+    "slug": "sql-lag-snapshot-to-interval",
+    "title": "用户等级每天一份快照，怎么用 LAG 压成「从哪天到哪天是这个等级」？和拉链表、连续登录差在哪？",
+    "category": "SQL"
   }
 ]

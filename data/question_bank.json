@@ -5576,5 +5576,61 @@
       "需求透支"
     ],
     "anchor": "新坑 GMV 先当搬家：增量看公司总盘相对「假如没开这个坑」的差；互噬是老坑相对对照多掉的那截，决策看净毛利不是新坑战报。"
+  },
+  {
+    "id": 113,
+    "slug": "sql-lag-snapshot-to-interval",
+    "title": "用户等级每天一份快照，怎么用 LAG 压成「从哪天到哪天是这个等级」？和拉链表、连续登录差在哪？",
+    "category": "SQL",
+    "difficulty": "中等",
+    "topics": [
+      "LAG",
+      "状态变化",
+      "有效区间",
+      "日快照压缩",
+      "IS DISTINCT FROM"
+    ],
+    "ready": true,
+    "intent": "考察候选人会不会把「每天一行的快照」压成「一段有效期」。要讲清：LAG 跟前一行比属性，变了才开新段；用 IS DISTINCT FROM 处理 NULL 和首行；valid_from/valid_to 半开闭。只会 ROW_NUMBER 去重、把快照当拉链、或把连续登录的日期减行号直接套过来，这题就浅了。",
+    "framework": [
+      "先点破：日快照每天都有行，没变也存；分析要的是「这段日子是这个值」，不是 365 行重复等级。",
+      "切段：按主键按日排序，LAG(属性) 跟当前比，变了（或首行）打 is_change，再累计成分组号。",
+      "收成区间：每组 MIN(dt)=valid_from，下一段起点或 MAX(dt)+1 天=valid_to；半开闭 [from, to)。",
+      "对照：连续登录切的是「在不在」，本题切的是「值变没变」；拉链表是仓里的目标表，本题是从快照堆回放压出来的 SQL。",
+      "收口：比属性不要比加载时间；缺日是否断段要先定口径；多字段用 IS DISTINCT FROM 或哈希，禁止 != 遇到 NULL 当成没变。"
+    ],
+    "answer": "一句话：日快照是「每天拍一张」，有效区间是「从哪天拍到哪天都长这样」。压的办法不是再 GROUP BY 用户，而是按人按日排好，用 LAG 看属性跟昨天是不是同一个；变了就开新段，一段收成一行 [valid_from, valid_to)。\n\n**先把会错的 SQL 钉死。** 面试官给 `dwd_user_daily_snap(user_id, dt, vip_level)`，问「每人每段等级的起止日」。常见错法：\n```sql\n-- 错 1：按人+等级折叠，中间穿插会被焊死\nSELECT user_id, vip_level, MIN(dt), MAX(dt)\nFROM snap\nGROUP BY user_id, vip_level;\n-- 银→金→银，两段银会被收成一段，中间那截金消失\n\n-- 错 2：DISTINCT 或 ROW_NUMBER 去重，只剩「出现过哪些等级」\n-- 丢掉时间轴，更不是区间\n```\n口令：相邻且相同才是一段；不相邻的相同值是两段。组键必须带「第几次变成这个值」，不能只有 user_id + vip_level。\n\n**切段：LAG + 变点累加。**\n```sql\nWITH snap AS (\n  SELECT user_id, dt, vip_level\n  FROM dwd_user_daily_snap\n  WHERE dt BETWEEN DATE '2026-01-01' AND DATE '2026-12-24'\n),\nmarked AS (\n  SELECT\n    user_id,\n    dt,\n    vip_level,\n    CASE\n      WHEN LAG(vip_level) OVER (\n             PARTITION BY user_id ORDER BY dt\n           ) IS DISTINCT FROM vip_level\n      THEN 1 ELSE 0\n    END AS is_change\n  FROM snap\n),\ngrouped AS (\n  SELECT\n    user_id, dt, vip_level,\n    SUM(is_change) OVER (\n      PARTITION BY user_id ORDER BY dt\n    ) AS grp\n  FROM marked\n)\nSELECT\n  user_id,\n  vip_level,\n  MIN(dt) AS valid_from,\n  DATE_ADD(MAX(dt), INTERVAL 1 DAY) AS valid_to\nFROM grouped\nGROUP BY user_id, vip_level, grp\nORDER BY user_id, valid_from;\n```\n要点：\n- **首行必须是变点。** `LAG` 是 NULL。写成 `LAG(...) != vip_level` 时，NULL != '金' 是 UNKNOWN，CASE 走进 ELSE，首行 is_change=0，整个人被揉进 grp=0，全历史一段。`IS DISTINCT FROM`：NULL 和 '金' 不同，首行打 1。\n- **NULL 等级也是值。** 有人没定级是 NULL，后来变成银。`!=` 同样 UNKNOWN；`IS DISTINCT FROM` 会开新段。仓里不要用空串冒充未定级，和合法性那题同一条。\n- **半开闭：** `valid_to = MAX(dt)+1 天`，查询 `as_of >= valid_from AND as_of < valid_to`。最后一段如果快照还在续，也可以写成哨兵 `9999-12-31`，和拉链约定对齐。\n- **只要变点行，LEAD 更短：**\n```sql\nSELECT\n  user_id,\n  vip_level,\n  dt AS valid_from,\n  COALESCE(\n    LEAD(dt) OVER (PARTITION BY user_id ORDER BY dt),\n    DATE_ADD(dt, INTERVAL 1 DAY)   -- 或 DATE '9999-12-31'\n  ) AS valid_to\nFROM marked\nWHERE is_change = 1;\n```\n变点的 dt 就是本段 from，下一段变点的 dt 就是本段 to。当前段最后一天若快照还在，LEAD 为空，用哨兵或 max_dt+1。\n\n**多字段：比「跟踪的那一组属性」，不要比整行。**\n```sql\nCASE WHEN LAG(city) OVER w IS DISTINCT FROM city\n       OR LAG(vip_level) OVER w IS DISTINCT FROM vip_level\n     THEN 1 ELSE 0 END\n```\n窗口子句写一次 `WINDOW w AS (PARTITION BY user_id ORDER BY dt)`。不要把 `dt`、`load_time`、`etl_batch_id` 塞进比较——每天都变，等于没压。字段多可用 `MD5(CONCAT_WS('|', city, vip_level))` 比哈希，NULL 要先 COALESCE 成哨兵再拼，否则 CONCAT 遇 NULL 整串变 NULL，假变化或假不变都可能。\n\n**缺日：先问「没拍到的那天算断还是算续」。**\n- 快照保证每人每天一行（日历脊补过）：LAG 的上一行就是日历昨天，值相同即续。\n- 快照会缺行（人某天没进表）：只比属性会把缺口两边焊上——1 号金、3 号金，2 号没行，区间变成 1～3 号都是金。若业务认为「没拍到=未知」，要把日期也当变点：\n```sql\nLAG(vip_level) OVER w IS DISTINCT FROM vip_level\nOR LAG(dt) OVER w IS DISTINCT FROM DATE_SUB(dt, INTERVAL 1 DAY)\n```\n首行 `LAG(dt)` 是 NULL，`IS DISTINCT FROM` 昨天也是 TRUE，仍然开段。这和日历脊（#106）对偶：那边补 0 再算；这边要么先补齐再 LAG，要么把日期间隔显式切段。\n\n**和邻近题划界。**\n- **连续登录 (#48)**：切的是「有没有来」。日期减行号把相邻出勤收进一岛。本题切的是「值变没变」。把日期减行号 `PARTITION BY user_id, vip_level` 只在「每天都有行」时碰巧能压同值连续段；缺日会断开，多字段和 NULL 也不直观。出勤岛和属性岛不要共用一个组键。\n- **拉链表 (#49) / SCD Type2 (#16)**：拉链是目标表设计，日更是「今日快照 vs 开着的链」四类变化。本题是回放：手里已经有一摞日快照，一次性 LAG 压成拉链。回填、对账、没有增量拉链任务时用这条 SQL；日常日更仍走 #49，不要每天全历史 LAG 一遍。\n- **去重 (#53)**：ROW_NUMBER 按键留一行，解决重复。本题不是去重，重复是故意的（每天一张），要压缩的是不变的重复。\n- **窗口帧 (#85)**：ROWS/RANGE 决定累计窗口。本题用的是 LAG 偏移，不是帧。\n- **迷你维 (#107)**：等级变化快，建模上不要把档位 Type2 进用户主维。本题是查询层：快照已经在了，怎么收成区间；收完可以挂迷你维键，但 LAG 本身不是建模选型。\n\n口述例子：会员等级日快照 800 万用户 × 365 天。分析要「升级当天的 GMV」。直接把快照按 dt 去 JOIN 订单，对，但扫描一年快照。LAG 压完，人均大约 1～3 段，表小两个数量级；订单 `order_dt >= valid_from AND order_dt < valid_to` 取当时等级。对账：抽 3 个 user_id，把区间重新展开成日，应能对上原快照（缺日口径事先写死）。另一例：有人用 `WHERE vip_level != LAG(vip_level)` 过滤变点，首行丢了，全表少了「第一段」，新客从注册日起的银卡被吃掉。\n\n收尾：面试官要听「日快照先当重复 → LAG 比属性打变点 → 累加成段 → 半开闭区间」。能主动说 IS DISTINCT FROM 救首行和 NULL、缺日要不要断、不要按 user+等级直接 MIN/MAX、这条 SQL 是拉链回填不是日更，这题就过了。",
+    "followups": [
+      {
+        "q": "为什么必须用 IS DISTINCT FROM，不能写成 LAG(level) != level？首行和 NULL 会怎样？",
+        "a": "三值逻辑：NULL != '金' 的结果是 UNKNOWN，不是 TRUE。CASE WHEN 只认 TRUE，首行 LAG 是 NULL，is_change 变成 0，后面 SUM 出来整个人共一段。等级从 NULL 变成银、或从银变成 NULL，`!=` 同样看不见，段不会断。IS DISTINCT FROM 把 NULL 当可比较的值：NULL 和 '金' 不同、两个 NULL 相同。等价写法是 `(LAG(level) IS NULL) != (level IS NULL) OR LAG(level) <> level`，又长又容易漏。过滤变点时也不要用 WHERE level != LAG(level)，首行会被 WHERE 丢掉；先 CASE 打标再 WHERE is_change=1。"
+      },
+      {
+        "q": "快照某天缺行，区间要不要断开？和日历脊、拉链日更怎么配合？",
+        "a": "先写口径再写 SQL。若「没拍到=当天状态未知」，缺日必须断：比较 LAG(dt) 是否等于昨天，或者先用日历脊按人补行再 LAG（补上去的值是 NULL 还是沿用上日，又是第二条口径——沿用等于插值，未知应补 NULL 并让 NULL 成为新值从而断段）。若「管道保证每天都有行，缺行是事故」，不要在查询里焊上，完整性门禁先挡（#102），补数后再压。拉链日更（#49）假设今日全量快照在；用 LAG 回填是历史重放，缺日会变成错误的长区间，回填前先对「每人每天一行」做体检：行数 ≈ 资格人数 × 日历天数。"
+      },
+      {
+        "q": "跟踪很多字段时怎么比？压完怎么跟事实表取「下单当时等级」？能代替每日拉链任务吗？",
+        "a": "只比说明书里要留历史的字段。城市+等级要当时，昵称、最近登录时间不要进哈希，否则每天都变、压不动。CONCAT_WS 前把 NULL 换成哨兵。和事实关联：`FROM dwd_order o JOIN interval i ON o.user_id=i.user_id AND o.dt >= i.valid_from AND o.dt < i.valid_to`，半开闭保证一天命中一段。不要 INNER JOIN ON o.dt=i.valid_from，那只留升级当天。不能代替日更：全历史 LAG 是 O(快照总行数) 的窗口，适合回填和抽检；日常仍用「开链 vs 今日快照」四类变化写当天分区。两边对账：把区间展开成日，抽主键对快照，差集应为空。"
+      }
+    ],
+    "pitfalls": [
+      "按 user_id + 等级 GROUP BY MIN/MAX，不相邻的相同值被焊成一段",
+      "用 != 或 WHERE level != LAG(level)，首行和 NULL 变点丢失",
+      "比较里带上 dt、load_time，每天都变，等于没压",
+      "快照缺日只比属性，缺口两边被焊上，未知被当成连续有效",
+      "把连续登录的日期减行号当组键，切的是出勤不是属性",
+      "valid_to 用 MAX(dt) 闭区间，变更日当天两段都能命中，JOIN 事实翻倍",
+      "每天对全年快照 LAG 当作业，该做拉链增量日更却做成全量回放"
+    ],
+    "keywords": [
+      "LAG",
+      "变点",
+      "有效区间",
+      "IS DISTINCT FROM",
+      "日快照压缩",
+      "半开闭"
+    ],
+    "anchor": "日快照每天都有行，有效区间只在属性变时切开：LAG 比上一行，IS DISTINCT FROM 处理首行和 NULL；相邻同值收一段，不相邻同值是两段。"
   }
 ]
