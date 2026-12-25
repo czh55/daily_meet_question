@@ -5632,5 +5632,62 @@
       "半开闭"
     ],
     "anchor": "日快照每天都有行，有效区间只在属性变时切开：LAG 比上一行，IS DISTINCT FROM 处理首行和 NULL；相邻同值收一段，不相邻同值是两段。"
+  },
+  {
+    "id": 114,
+    "slug": "dw-header-line-fact-grain",
+    "title": "订单有头有行，事实表按单建还是按行建？运费和整单券怎么挂才不会把金额算炸？",
+    "category": "数仓建模",
+    "difficulty": "中等",
+    "topics": [
+      "粒度",
+      "订单头",
+      "订单行",
+      "分摊",
+      "星座模型"
+    ],
+    "ready": true,
+    "intent": "考察候选人会不会先钉「一行代表一张订单还是一个订单行」。把头上的运费、整单券复制到每一行再 SUM，或一张事实表里混着头粒度和行粒度，这题就浅了。要讲清：货在行、运费在头；要么星座两张事实表共用 order_id，要么行表里写清分摊规则。",
+    "framework": [
+      "先定粒度：一行是一张单还是一个 SKU 行，主键/退化维是什么，这比「要不要星型」更先。",
+      "分度量：货品金额、件数、行级券在行；运费、包装、整单券、整单税在头，不能假装都是行可加。",
+      "两种落地：星座两张事实表（头+行）共用 order_id；或只建行表，头金额按说明书分摊进行。",
+      "高压线：禁止把头金额无分摊复制到每一行再 SUM；禁止一张表混两种 grain。",
+      "划界：退化维、桥接、JOIN 膨胀、可加性、累积快照——本题锁的是头/行 grain，不是那些题的主角。"
+    ],
+    "answer": "一句话：先问这一行代表什么。订单头是一张单，订单行是一个 SKU 行。货品金额在行上可加；运费、包装、整单满减在头上，按行 SUM 会按行数放大。落地要么星座两张事实表共用 `order_id`，要么行表里写清分摊规则——没有第三种「先复制再靠 DISTINCT 救命」。\n\n**先把会炸的表钉死。** 面试官给源：`order_header(order_id, freight, order_coupon, pay_amt)` 一单一行，`order_line(order_id, sku_id, qty, line_amt)` 一单多行。常见错法：\n```sql\n-- 错 1：头金额贴到每一行，再当可加度量\nSELECT dt, SUM(freight) AS freight, SUM(line_amt) AS gmv\nFROM fct_order_line   -- 每行都带了头上的 freight\nGROUP BY 1;\n-- 三行商品的单，运费被加三次\n\n-- 错 2：一张事实表里有时一行一单、有时一行一 SKU\n-- 有的行 freight 有值、line_amt 为空，有的反过来\n-- GROUP BY 什么都会漂，对账对不回去\n\n-- 错 3：只建行表，JOIN 头表之后 SUM(h.pay_amt)\nSELECT SUM(h.pay_amt)\nFROM order_header h\nJOIN order_line l ON l.order_id = h.order_id;\n-- 和 JOIN 膨胀那题同一事故：头被行复制\n```\n口令：度量的可加性跟着粒度走。哪一层产生的金额，就在哪一层加；要换一层，必须先分摊或先聚合，不能靠 JOIN 复制。\n\n**粒度怎么选，按问题选，不按感觉选。**\n- 问类目 GMV、货品结构、行级毛利、退货到 SKU → **行粒度**，一行一个 `(order_id, line_id)`，度量是 `qty / line_amt / line_discount`。\n- 问订单数、客单、支付转化、整单运费、整单券、履约时效 → **头粒度**，一行一个 `order_id`，度量是 `pay_amt / freight / order_coupon`。\n- 两个问题都要（几乎总是）→ **两张事实表**，不要揉成一张「万能宽表」。\n\nKimball 叫事实星座 / 星系（fact constellation）：多张事实表共享一致性维度（用户、商品、日期），单据号当退化维把头行钉在一起。\n\n```sql\nCREATE TABLE fct_order_header (\n  dt            DATE,\n  order_id      STRING,          -- 退化维，头的主键\n  user_sk       BIGINT,\n  date_sk       INT,\n  junk_sk       INT,             -- 支付方式、是否首单等\n  pay_amt       DECIMAL(18,2),   -- 用户实付，头可加\n  freight       DECIMAL(18,2),   -- 运费，头可加\n  order_coupon  DECIMAL(18,2),   -- 整单券，头可加\n  goods_amt     DECIMAL(18,2)    -- 货品合计，应等于行 SUM\n);\n\nCREATE TABLE fct_order_line (\n  dt            DATE,\n  order_id      STRING,          -- 同一把退化维，对回头\n  line_id       STRING,          -- 行业务键\n  user_sk       BIGINT,          -- 可冗余，方便行上切片不回头\n  sku_sk        BIGINT,\n  date_sk       INT,\n  qty           INT,\n  line_amt      DECIMAL(18,2),   -- 行货品额，行可加\n  line_discount DECIMAL(18,2)    -- 行级券/满减，行可加\n);\n```\n头上不挂 `sku_sk`——一张单多个 SKU，挂了就要炸成行，grain 就漂了。行上可以冗余 `user_sk`，避免每次分析类目都 JOIN 头表；权威仍以头为准。\n\n**对账恒等式，装载当天就要算，不要等业务来对。**\n```sql\n-- 同一 dt、同一 order_id\n-- 头.goods_amt  = SUM(行.line_amt)\n-- 头.pay_amt    = 头.goods_amt - 头.order_coupon + 头.freight\n--                 （再减行级折扣，按你们说明书）\nSELECT\n  COUNT(*) FILTER (WHERE abs(h.goods_amt - l.line_sum) > 0.01) AS goods_mismatch,\n  COUNT(*) FILTER (WHERE abs(h.pay_amt\n    - (h.goods_amt - h.order_coupon + h.freight)) > 0.01) AS pay_mismatch\nFROM fct_order_header h\nJOIN (\n  SELECT order_id, SUM(line_amt) AS line_sum\n  FROM fct_order_line\n  WHERE dt = DATE '2026-12-25'\n  GROUP BY 1\n) l ON l.order_id = h.order_id\nWHERE h.dt = DATE '2026-12-25';\n```\n差集也要：有头无行（0 元单、纯运费调整单）、有行无头（抽头漏了）都是事故。门禁打 `order_id` 样本，不要只报「差了 1200 行」。\n\n**只想一张行表时，头金额必须分摊，规则进说明书。** 类目毛利、SKU 贡献要用到运费/整单券时，合法做法是把头度量劈到行上，并改名，避免和头上的「整单运费」抢同一个指标 ID：\n```sql\n-- 按行货品额占比分摊运费、整单券\nSUM(line_amt) OVER (PARTITION BY order_id) AS order_goods,\nfreight * line_amt / NULLIF(order_goods, 0) AS freight_alloc,\norder_coupon * line_amt / NULLIF(order_goods, 0) AS coupon_alloc\n```\n分摊三选一，写死一个：\n1. **按金额占比**：行越贵扛越多运费，毛利率更合理，最常用。\n2. **按件数**：件重物流时用；虚拟货、赠品会扭曲。\n3. **不分摊、只留头表**：类目 GMV 只用 `line_amt`，运费另做「运费收入」头指标。很多公司这是最干净的。\n\n高压线：\n- 分摊后的列叫 `freight_alloc`，SUM 跨单应能加回头表运费（舍入差进最大行或「其他」）。\n- 禁止无权重把 `freight` 复制到每一行还叫 `freight`。\n- 0 元行、赠品：占比分母是 0 或接近 0 时要有兜底（均摊到有金额的行 / 记到主行），写进说明书，不要让 NULL 把运费蒸发。\n- 退货回冲：行退货冲行金额；运费是否退、退多少跟头走，按原分摊比例回冲，不要把整单运费记在第一个退货行上。\n\n**和相邻题划界，面试主动说。**\n- **事务/周期/累积 (#40)**：三种是「事件 / 时点 / 过程」；本题是同一事件的头 vs 行。累积快照仍是头粒度（一单一行、里程碑列），行仍要另建。\n- **退化维 (#100)**：`order_id` 放在头、行两张事实表上当退化维，不建空 `dim_order`。本题不是「要不要维表」，是「事实几张、一行代表谁」。\n- **JOIN 膨胀 (#99)**：头 JOIN 行后再 SUM 头金额，是查询层把 grain 改掉。本题要求模型层就不要把两种 grain 焊在一张表里。\n- **桥接 (#79)**：一单多券、一用户多标签是多对多，事实粒度不动、关系放桥。一单多 SKU 若主问题就是「行是一等公民」，应改 grain 成订单行，而不是给 SKU 建桥还 SUM 头 GMV。口令：偶尔按成员切、主指标仍在头 → 桥；行本身就是过程 → 改粒度。\n- **可加性 (#73)**：`line_amt` 行可加、跨单可加；`freight` 头可加、按行不可加，除非已分摊。客单、转化率在头上算，不要对行 COUNT 当订单数。\n- **无事实 (#93)**：促销覆盖「哪些 SKU 在活动里」不是订单行。不要把没下单的覆盖行塞进 `fct_order_line`。\n- **迷你维 / 垃圾维 (#107 / #100)**：头上的是否首单、支付方式进垃圾维；行上的是否赠品可以进另一把 junk，不要和头标志共用一个组合键。\n\n口述案例：支付 GMV 日报用头表 `SUM(pay_amt)` 对得上渠道；类目看板用行表 `SUM(line_amt)` 也对。把两张 JOIN 在一起算「类目实付」，有人 `SUM(h.pay_amt)`，服饰类目被套装单（3 行）放大三倍。修法：类目只用行货品额；要「类目实付」必须用 `line_amt - coupon_alloc + freight_alloc`，并在标题写「分摊后实付」。另一例：运费收入 OKR 挂在行表 `SUM(freight)`，大促凑单行数翻倍，运费「增长」40%，头表运费其实没变——这是 grain 事故当增长。\n\n收尾：面试官要听「一行一个粒度 → 货在行、运费在头 → 星座两张表或行表分摊 → 恒等式对回头」。能主动说禁止把头金额复制到每一行再 SUM、分摊列要改名、订单数只在头上 COUNT，这题就过了。",
+    "followups": [
+      {
+        "q": "运费按金额占比分摊，退货、赠品、0 元单怎么回冲？分摊列 SUM 对不回头表怎么办？",
+        "a": "退货按原单当时的分摊比例回冲，不要按退货日的行结构重算一遍——否则一单先退低价行，剩下的行会把运费重新吸走，类目毛利会跳。赠品/0 元行：金额占比为 0，不扛运费；整单都是 0 元（兑换、纯运费调整）改走头表，或均摊到行、说明书写死。舍入差：最后一行吃残差，或单独 `alloc_residual`，门禁允许 |SUM(alloc)−头| < 1 分 × 单数。禁止把对不上的差静默塞进「其他类目」藏掉。运费是否随货退是业务规则：不退则行上 `freight_alloc` 不冲，头上运费也不冲，两张表仍要等式成立。"
+      },
+      {
+        "q": "为什么不建一张「头行宽表」？看板只要「一单一行」的订单列表，还要不要头事实？",
+        "a": "宽表把一行变成「头字段 + 第一个 SKU + 第二个 SKU…」或把行拍扁成数组，只服务一张 ADS，不能当仓内可复用过程：类目 SUM 会漏行或重复，SCD 当时商品挂不上，回刷某一行要重写整单。订单列表、客服查单、支付漏斗用头事实（一单一行）就够，不要用行表 `COUNT(DISTINCT order_id)` 冒充订单数——漏抽一行就少一单，DISTINCT 还掩盖膨胀。两张表并存：头服务订单数/客单/运费，行服务货品/类目；列表页从头发，点进明细再查行。禁止为了少一张表把 sku_sk 塞进头。"
+      },
+      {
+        "q": "和桥接、累积快照、退化维怎么选？拆单、改价、部分发货后 grain 还稳吗？",
+        "a": "主问题是「行是不是一等公民」：类目、货品结构、行毛利是日常指标 → 行事实，不是 SKU 桥接。桥接留给「头仍是过程、成员偶尔切片」（一单多券）。累积快照管履约节点（支付/发货/签收时间），粒度仍是头；部分发货若要「发出了哪些行」，那是行上的状态或行级累积，不要把已发件数塞进头的一个整数里却还按 SKU 分析。退化维：`order_id` 两张表都放，行再加 `line_id`，都不建空维。拆单：源把一张单拆成子单，仓里要么子单当新 `order_id`（头行都按子单），要么保留母单号当退化属性；禁止母单头 JOIN 子单行还不改 grain。改价/部分退：行是事务事实就按行业务键补插或冲减，头按订单键重算 goods_amt 再对账，不要只改头不改行。"
+      }
+    ],
+    "pitfalls": [
+      "把头上的运费、整单券复制到每一行再 SUM，按行数放大当增长",
+      "一张事实表混着「有时一单一行、有时一 SKU 一行」",
+      "头 JOIN 行之后 SUM(头.pay_amt)，JOIN 膨胀当类目实付",
+      "用行表 COUNT(DISTINCT order_id) 当订单数，漏行或膨胀被 DISTINCT 藏住",
+      "分摊了仍用 freight 当列名，和头表运费抢同一个指标 ID",
+      "0 元行、赠品让分母为 0，运费蒸发或全记到第一行",
+      "退货按新的行结构重摊运费，历史类目毛利被改写",
+      "给头挂 sku_sk 或把行拍成宽表数组，grain 名存实亡"
+    ],
+    "keywords": [
+      "粒度",
+      "订单头",
+      "订单行",
+      "分摊",
+      "星座模型",
+      "退化维"
+    ],
+    "anchor": "一行只能代表一个粒度：货在行、运费在头；要按行分析运费必须先写分摊规则，禁止把头金额复制到每一行再 SUM。"
   }
 ]

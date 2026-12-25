@@ -676,5 +676,11 @@
     "slug": "sql-lag-snapshot-to-interval",
     "title": "用户等级每天一份快照，怎么用 LAG 压成「从哪天到哪天是这个等级」？和拉链表、连续登录差在哪？",
     "category": "SQL"
+  },
+  {
+    "date": "2026-12-25",
+    "slug": "dw-header-line-fact-grain",
+    "title": "订单有头有行，事实表按单建还是按行建？运费和整单券怎么挂才不会把金额算炸？",
+    "category": "数仓建模"
   }
 ]
