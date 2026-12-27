@@ -682,5 +682,11 @@
     "slug": "dw-header-line-fact-grain",
     "title": "订单有头有行，事实表按单建还是按行建？运费和整单券怎么挂才不会把金额算炸？",
     "category": "数仓建模"
+  },
+  {
+    "date": "2026-12-27",
+    "slug": "metric-cohort-vs-classic-retention",
+    "title": "整体次日留存涨了，新客队列却在掉。日历留存和队列留存差在哪？N日、滚动、累计留存怎么选？",
+    "category": "指标体系"
   }
 ]
