@@ -1,0 +1,158 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>主键对得上、金额都合法，业务说 GMV 还是错。准确性和对账、合法性差在哪？单一事实来源怎么定？ | 每日面试问答</title>
+    <link rel="stylesheet" href="../style.css">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&family=Noto+Sans+SC:wght@400;500;600;700&display=swap" rel="stylesheet">
+</head>
+<body>
+    <header class="site-header">
+        <div class="container">
+            <a href="../index.html" class="logo">
+                <span class="logo-icon">&#x25C7;</span>
+            </a>
+            <span class="header-date">2026-12-28</span>
+        </div>
+    </header>
+
+    <main class="container">
+        <article class="problem-card">
+            <header class="problem-header">
+                <div class="problem-meta">
+                    <span class="problem-id">#116</span>
+                    <span class="problem-type tag-dq">数据质量</span>
+                    <span class="problem-difficulty difficulty-medium">中等</span>
+                </div>
+                <h1 class="problem-title">主键对得上、金额都合法，业务说 GMV 还是错。准确性和对账、合法性差在哪？单一事实来源怎么定？</h1>
+                <div class="topic-row"><span class="topic-chip">准确性</span><span class="topic-chip">单一事实来源</span><span class="topic-chip">对账</span><span class="topic-chip">口径</span><span class="topic-chip">映射</span></div>
+            </header>
+
+            <section class="section">
+                <h2 class="section-title">
+                    <span class="section-icon">&#x1F3AF;</span>
+                    考察意图
+                </h2>
+                <div class="problem-description">
+                    <p>考察候选人会不会把「行在、键唯一、值在域内」当成数对了。准确性问的是这个值相对选定的真相源对不对：汇率用错日、时区切错日、SKU 映射到隔壁类目、分被当元。要能和合法性、完整性、对账过程、指标口径划界，并讲清单一事实来源、双跑、禁止两源取平均。只会说「再对一下账」或把业务口头数当真相，这题就浅了。</p>
+                </div>
+            </section>
+
+            <section class="section">
+                <h2 class="section-title">
+                    <span class="section-icon">&#x1F4D0;</span>
+                    回答框架
+                </h2>
+                <div class="framework-box">
+                    <ol class="answer-framework"><li>先点破：合法性问允不允许存在，准确性问相对真相对不对；键对齐且合法仍可能全错。</li><li>先锁单一事实来源（SSOT）和 as-of，再分层：源错、变换错、粒度/JOIN 错、口径不是准确性。</li><li>检测：对 SSOT 做字段级对账，不要只 COUNT；抽样审计、双跑、禁止两源取平均抹平。</li><li>修复：改变换或映射并回放，禁止在 ADS 加调节项；源就错走契约和隔离，不在仓里「调成业务想看的数」。</li><li>收口：对账是发现手段，准确性是质量维；口径说明书管定义，准确性管实现有没有按说明书落地。</li></ol>
+                </div>
+            </section>
+
+            <section class="section highlight-box">
+                <h2 class="section-title">
+                    <span class="section-icon">&#x1F4AC;</span>
+                    参考答案（口述版）
+                </h2>
+                <div class="answer-body">
+                    <p>一句话：完整性问有没有到，唯一性问有没有两行，合法性问允不允许存在，准确性问这个值相对选定的真相源对不对。主键对上、金额都是正数、枚举也在码表里，GMV 仍可以错：汇率用了昨天、切日用了 UTC、SKU 映射到隔壁类目、分被当元 SUM。先锁单一事实来源和 as-of，再分层找错，禁止两张表取平均假装对上。</p>
+<p><strong>先和相邻维度拆开，混了这题就没了。</strong><br>- <strong>合法性 (#109)</strong>：值在不在允许域。<code>pay_amt=98.00</code> 合法；它本该是 <code>9800</code> 分，是准确性。负数是合法性；正数但少两个 0，是准确性。<br>- <strong>完整性 (#102)</strong>：该有的观测到了没。缺分区、必填 NULL。行都在仍可以全错。<br>- <strong>唯一性 (#95)</strong>：同一业务键两行。两行都准确也可以重复；一行不准也可以唯一。<br>- <strong>对账 (#37)</strong>：怎么发现两边不一致——契约、主键差集、分层、补数。对账是检测器；准确性是被检测的那一维。账对上了只说明相对你选的那侧一致，不保证那侧是真的。<br>- <strong>一致性</strong>：两份存储是否互相矛盾。两边一样错，一致性过、准确性挂。准确性要有一个被指定的真相，不是「大家投票」。<br>- <strong>新鲜度 (#50)</strong>：到得够不够早。今天的数用的是昨天的汇率表，看起来像准确性，根因是维表迟到——先新鲜度，再准确性。<br>- <strong>口径 / 语义层 (#67)</strong>：该不该含运费、该不该扣退款，是定义。定义错了叫口径事故；定义对、SQL 写错了叫准确性。开会先拿出说明书，再争论数。<br>- <strong>漂移 (#88)</strong>：值仍在域内、形状变了。准确性是逐笔/逐字段对错；漂移是分布。映射表把 5% SKU 指错类目，类目 GMV 漂了，根因是准确性。<br>- <strong>JOIN 膨胀 (#99) / 头行粒度 (#114)</strong>：查询把 grain 改掉，SUM 炸。表现是数不准，根因是粒度，不要在准确性规则里 COALESCE 抹平。</p>
+<p>口令：合法 ≠ 准确；账对上 ≠ 是真的；两边一致 ≠ 两边都对。</p>
+<p><strong>单一事实来源（SSOT）必须先锁，否则「错」没有被告。</strong></p>
+<p>同一笔支付，渠道结算单、支付系统、订单系统、数仓 ODS、ADS、财务总账，六个数字可以六个样。没有 SSOT，准确性无法验收——你只是在挑一个听着顺耳的数。</p>
+<p>常见层级（写进契约，不要临场投票）：<br>1. <strong>资金真相</strong>：支付渠道对账单 / 清算文件。钱以渠道为准。<br>2. <strong>交易真相</strong>：支付系统成功态（或订单系统，二选一写死，禁止两套并行当权威）。<br>3. <strong>仓内权威</strong>：ODS 保真这一份；DWD 只做契约内变换；ADS 只做说明书内聚合。ADS 不是第三套真相。<br>4. <strong>业务口头 / 看板截图 / Excel</strong>：可以报警，不能当 SSOT。</p>
+<p>as-of 也是 SSOT 的一部分：对的是「T 日 24 点渠道已清算的成功支付」，还是「T 日当时仓里看到的」。迟到清算、隔日退款，会对出假差。和 #37 同一句话：先锁时点，再比字段。</p>
+<pre><code>-- 准确性体检：键已经对齐的前提下，比字段，不比 COUNT
+-- src 是契约指定的 SSOT（渠道清算），wh 是仓内权威表
+SELECT
+  COUNT(*) AS matched_keys,
+  SUM(CASE WHEN wh.pay_amt IS DISTINCT FROM src.pay_amt THEN 1 ELSE 0 END) AS amt_mismatch,
+  SUM(CASE WHEN wh.currency IS DISTINCT FROM src.currency THEN 1 ELSE 0 END) AS ccy_mismatch,
+  SUM(CASE WHEN wh.pay_amt != src.pay_amt THEN wh.pay_amt - src.pay_amt ELSE 0 END) AS amt_delta,
+  SUM(CASE WHEN abs(wh.pay_amt - src.pay_amt) &gt; 0.01 THEN 1 ELSE 0 END) AS amt_over_cent
+FROM ssot_channel_settle src
+INNER JOIN dwd_pay_d wh
+  ON wh.pay_id = src.pay_id AND wh.dt = src.settle_dt
+WHERE src.settle_dt = DATE '2026-12-28';</code></pre>
+<p><code>IS DISTINCT FROM</code> 处理 NULL：仓里 NULL、源里 0，是不准，不是「差不多」。COUNT 相同、金额总和碰巧相同，字段仍可能对调——和 #37 那句「总额差不多最危险」是同一根刺，本题要落到<strong>哪一列不准</strong>。</p>
+<p><strong>四类「不准」，修法不要混。</strong></p>
+<p><strong>1. 源就错。</strong> 收银台把优惠算重、测试单进了生产、渠道文件缺字段。仓保真：ODS 原样留着。核心度量进隔离仓或打 <code>source_suspect</code>，不要在 DWD 里把金额改成「业务觉得该是多少」——那是造第二套账。修源、补清算、走契约；仓的准确性规则是「相对 SSOT 一致」，SSOT 自己脏，升级成源事故，不是把仓调漂亮。</p>
+<p><strong>2. 变换错（仓内最常见的准确性事故）。</strong><br>- <strong>单位 / 币种</strong>：分当元、元当分；USD 当 CNY SUM。合法性数量级门禁能拦极端值，拦不住「每笔都小 100 倍但都在域内」。<br>- <strong>汇率 as-of</strong>：用加载日汇率而不是支付日 / 结算日；用中间价而不是说明书写的结算价。维表迟到会让当天整批不准，先看新鲜度。<br>- <strong>时区 / 切日</strong>：源是 UTC，仓按东八切日，跨日订单进错分区。键还在，<code>dt</code> 不准，日报 GMV 对不齐。<br>- <strong>映射 / 码表</strong>：SKU→类目、渠道码→渠道名、旧 ID→新 ID。码表错一行，合法性仍过（码是合法类目），类目 GMV 不准。<br>- <strong>状态映射</strong>：<code>PAID</code>/<code>paid</code>/<code>success</code> 没进说明书就 LOWER 私了；漏一种成功态，GMV 少一截——这是变换准确性，不是「口径想不含它」。<br>- <strong>类型转换</strong>：<code>DECIMAL</code> 截断、时间戳当字符串切到秒、时区 <code>timestamp</code> 当 <code>timestamp_ntz</code>。</p>
+<pre><code>-- 单位/切日/映射，分开体检，不要揉成一个「金额差」
+SELECT
+  SUM(CASE WHEN wh.pay_amt * 100 = src.pay_amt_fen THEN 1 ELSE 0 END) AS looks_like_yuan_vs_fen,
+  SUM(CASE WHEN wh.dt != DATE(src.event_ts AT TIME ZONE 'Asia/Shanghai') THEN 1 ELSE 0 END) AS wrong_biz_dt,
+  SUM(CASE WHEN wh.cate_id IS DISTINCT FROM map.cate_id THEN 1 ELSE 0 END) AS map_mismatch
+FROM dwd_pay_d wh
+JOIN ssot_channel_settle src ON src.pay_id = wh.pay_id AND src.settle_dt = DATE '2026-12-28'
+LEFT JOIN dim_sku_map map ON map.sku_id = wh.sku_id AND map.dt = DATE '2026-12-28';</code></pre>
+<p><strong>3. 粒度 / JOIN 把数算不准。</strong> 头 JOIN 行后 SUM 头金额、一对多复制行、用当前维替代当时维（SCD 当时状态）。表现是准确性事故，根因在模型。修模型或查询，不要在准确性门禁里对 SUM 做缩放。</p>
+<p><strong>4. 口径争议，不当准确性修。</strong> 「GMV 含不含未发货、含不含运费」是说明书。仓按说明书做了，业务另有一套口头口径，这不是质量 bug，是定义没对齐。双跑两套指标、两套名字，禁止把 ADS 改成口头口径却沿用旧指标 ID。</p>
+<p>口诀：先问 SSOT 是谁，再问变换有没有按契约做，再问有没有改 grain，最后才开会吵口径。</p>
+<p><strong>检测和门禁，这是加分句。</strong><br>- <strong>字段级对账</strong>：核心列（金额、币种、成功态、业务日、数量）相对 SSOT 的不一致率。主键差集交给 #37；本题看键对齐之后的列。<br>- <strong>绝对 + 相对阈值</strong>：资金类 <code>abs(delta) &gt; 1 分</code> 或 <code>不一致率 &gt; 0</code> 阻断；类目映射可设观察窗。不要只用「总额差 &lt; 1%」——会漏对冲误差。<br>- <strong>抽样审计</strong>：对账过了仍抽 50 笔对原始单据 / 渠道 PDF，防「两边用了同一套错误变换」。<br>- <strong>双跑</strong>：映射表、汇率、切日规则变更，新旧变换并行一个周期，逐主键 diff，再切读。<br>- <strong>禁止的私了</strong>：<code>(src+wh)/2</code>、按总额差在 ADS 加一行调节、<code>ROUND</code> 到万元对「差不多」。调节项会变成永久第二账本。<br>- <strong>拒绝率 / 不准率本身是质量指标</strong>：映射失配突然从 0.1% 到 8%，当事故，不要当「清洗很勤奋」。</p>
+<p>修复：定位到变换就改作业并按分区回放，再跑合法性+完整性+唯一性+准确性门禁，最后金额对账。禁止人工 UPDATE 正式表把差额抹掉。源错就隔离并催源，仓不替源改写金额。</p>
+<p><strong>和 SCD、汇率、类目这些具体坑，面试主动说。</strong><br>- 维用当前值 JOIN 历史事实：用户今天的城市 ≠ 下单时城市，地域 GMV 被改写。准确性要求「事件发生时的维」，迷你维 / Type2 当时键（#16、#107）。<br>- 汇率：支付日 vs 结算日 vs 报表日，三选一写进说明书；禁止作业里 <code>CURRENT_DATE</code> 取汇率。<br>- 类目：分析用「下单时类目」还是「当前类目」是口径；选了下单时却 JOIN 当前维，是准确性。</p>
+<p>口述案例：支付 DWD 任务绿、主键与渠道清算 100% 对齐、金额合法、合法性门禁全过。财务说少 6%。字段对账发现 <code>pay_amt</code> 全部是源的 1/100——源是分，仓按元写进 <code>DECIMAL(18,2)</code>，每笔都像正常客单。COUNT 对、总额「看起来也像」，直到和清算文件一对才爆。动作：契约写死「本表金额=分」、装载乘除法进说明书、历史分区回放、ADS 指标 ID 不变但重跑、加数量级对账（仓 SUM vs 源 SUM 的倍率应=1，不是「量级差不多」）。如果当时在 ADS 乘 100 私了，第二天源改成元会再炸一截。</p>
+<p>收尾：面试官要听「准确性=相对 SSOT 对不对 → 先锁真相源和 as-of → 源错隔离、变换修作业回放、grain 事故改模型、口径走说明书 → 字段级对账，禁止两源取平均」。能主动说账对上只说明一致、两边可以一起错，这题就过了。</p>
+                </div>
+            </section>
+
+            <section class="section">
+                <h2 class="section-title">
+                    <span class="section-icon">&#x1F50D;</span>
+                    关键词
+                </h2>
+                <div class="keyword-row"><span class="keyword-chip">准确性</span><span class="keyword-chip">单一事实来源</span><span class="keyword-chip">SSOT</span><span class="keyword-chip">字段级对账</span><span class="keyword-chip">映射</span><span class="keyword-chip">as-of</span></div>
+            </section>
+
+            <section class="section">
+                <h2 class="section-title">
+                    <span class="section-icon">&#x1F4AD;</span>
+                    面试官可能的追问
+                </h2>
+                <div class="followups">
+                    <div class="followup-item">
+            <h4>追问 1：渠道清算、支付系统、订单系统三个数都不一样，SSOT 怎么定？能不能加权平均？财务要的数和增长看板不一致怎么办？</h4>
+            <div class="followup-answer"><p>按「这个指标在给谁做决策」锁一层权威，不要三源投票。资金/对账/税：渠道清算（或财务总账，公司写死一个）。交易行为、漏斗、实验：支付成功态或订单成功态，二选一，另一侧当对照不是权威。仓内 ODS 跟选定的那一层保真，禁止 ADS 再混一笔「修正」。加权平均、取中位数、按总额差加调节行，都会造第四套账，差异被藏住、回放对不上。财务 GMV 和增长 GMV 允许两套，必须两个指标 ID、两份说明书（含不含未清算、含不含税、切日），双跑对差异，禁止一个字段周末改定义。对不上先对定义和 as-of，再对变换；定义不同就不要开准确性事故。</p></div>
+        </div>
+<div class="followup-item">
+            <h4>追问 2：对账主键全对齐、总额差 0.01%，还要查准确性吗？分被当元、汇率用错日，COUNT 为什么发现不了？</h4>
+            <div class="followup-answer"><p>要。总额差接近 0 只说明对冲后的和一样：A 单多 10 元、B 单少 10 元，COUNT 和 SUM 都绿。分当元若只抽了一小撮币种或只在某个渠道，也可能被大盘淹没。字段级：逐键 <code>pay_amt IS DISTINCT FROM</code>、币种、业务日、汇率日、单位。再加倍率门禁：<code>SUM(wh)/SUM(src)</code> 应在 <code>[1-ε,1+ε]</code>，0.01 或 100 直接阻断。汇率用错日：键和金额面值都对，本币折算不对，要对 <code>pay_amt_cny</code> 和汇率 as-of 列，不要只对原币。抽样审计防「仓和中间层用了同一套错误汇率，对账还绿」。</p></div>
+        </div>
+<div class="followup-item">
+            <h4>追问 3：映射表把类目指错、维表用了当前值而不是下单时，算准确性还是口径？回放和双跑怎么做才不改写历史看板？</h4>
+            <div class="followup-answer"><p>说明书写「下单时类目」却 JOIN 当前维或用了错码表，是准确性（实现没按定义落地）。说明书没写、业务这周想看当前类目，是口径变更，走契约：新列或新指标、双跑、再切。回放：按事件日重算当时代理键（#16），分区覆盖，不要 UPDATE 单行金额。已对外发布的历史分区：契约若保证「历史按当时、不回溯改类目」，就只修当天以后，或出 <code>cate_id_as_was</code> / <code>cate_id_current</code> 两列；禁止默默回刷三个月让周报自己漂。双跑：新旧映射对同一主键出 diff 表，类目 GMV 两边并行一个完整周，差异进评审再切读侧。</p></div>
+        </div>
+                </div>
+            </section>
+
+            <section class="section pitfalls-section">
+                <h2 class="section-title">
+                    <span class="section-icon">&#x26A0;&#xFE0F;</span>
+                    常见踩坑
+                </h2>
+                <div class="pitfalls">
+                    <ul class="pitfall-list"><li>把非空、唯一、合法当成数对了，分当元、汇率错日照样进 GMV</li><li>对账 COUNT/总额过了就结案，字段对冲误差和倍率错误漏掉</li><li>渠道、支付、订单三源投票或取平均，造出第四套账</li><li>业务口头数、看板截图当 SSOT，仓跟着改写成「想看的数」</li><li>口径争议当成准确性 bug，偷偷改 ADS 却沿用旧指标 ID</li><li>在 ADS 加调节项或 ROUND 到万元抹平差异，无法回放</li><li>用当前维 JOIN 历史事实，把当时状态改写成今天</li><li>源就错时在 DWD 改金额，ODS 和权威对不上</li></ul>
+                </div>
+            </section>
+
+            <section class="section anchor-section">
+                <h2 class="section-title">
+                    <span class="section-icon">&#x1F9E0;</span>
+                    记忆锚点
+                </h2>
+                <blockquote class="anchor-quote">准确性看相对选定的真相源对不对：合法且键对齐仍可能全错；先锁 SSOT 和 as-of，字段级对账，禁止两源取平均。</blockquote>
+            </section>
+        </article>
+    </main>
+
+    <footer class="site-footer">
+        <div class="container">
+            <p>每日面试问答 &mdash; 用结构化口述，把「知道名词」练成「答得出深度」</p>
+            <p class="footer-meta">基于 <a href="https://github.com/czh55/daily_meet_question">daily_meet_question</a> · Cursor Automations 自动生成</p>
+        </div>
+    </footer>
+</body>
+</html>
