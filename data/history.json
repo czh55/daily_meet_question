@@ -694,5 +694,11 @@
     "slug": "dq-accuracy-ssot-ground-truth",
     "title": "主键对得上、金额都合法，业务说 GMV 还是错。准确性和对账、合法性差在哪？单一事实来源怎么定？",
     "category": "数据质量"
+  },
+  {
+    "date": "2026-12-29",
+    "slug": "spark-groupbykey-vs-reducebykey",
+    "title": "groupByKey 把 2 亿行收成 list 后 Executor OOM，reduceByKey 为什么能活？map-side combine 和 SQL groupBy 是一回事吗？",
+    "category": "大数据计算"
   }
 ]

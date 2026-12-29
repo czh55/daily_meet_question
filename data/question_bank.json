@@ -5803,5 +5803,62 @@
       "as-of"
     ],
     "anchor": "准确性看相对选定的真相源对不对：合法且键对齐仍可能全错；先锁 SSOT 和 as-of，字段级对账，禁止两源取平均。"
+  },
+  {
+    "id": 117,
+    "slug": "spark-groupbykey-vs-reducebykey",
+    "title": "groupByKey 把 2 亿行收成 list 后 Executor OOM，reduceByKey 为什么能活？map-side combine 和 SQL groupBy 是一回事吗？",
+    "category": "大数据计算",
+    "difficulty": "中等",
+    "topics": [
+      "groupByKey",
+      "reduceByKey",
+      "aggregateByKey",
+      "map-side combine",
+      "两阶段聚合"
+    ],
+    "ready": true,
+    "intent": "考察候选人会不会把「按 key 分组」当成同一种 Shuffle。要讲清 groupByKey 把同一 key 的全部 value 搬走再算，reduceByKey / aggregateByKey 先在 map 端局部合成再 Shuffle 较小的中间结果。只会背「别用 groupByKey」却说不清 SQL groupBy、collect_list、Dataset groupByKey、热 key 仍然 OOM 的边界，这题就浅了。",
+    "framework": [
+      "先点破：同是宽依赖，groupByKey 搬整袋 value；reduceByKey 先局部合成再交税。",
+      "三条 API：reduceByKey 同型且要结合律；aggregateByKey 累加器类型可不同；combineByKey 最通用。",
+      "SQL 划界：sum/count 走部分聚合；collect_list、mapGroups 是 groupByKey 的马甲。",
+      "仍会 OOM：热 key、combiner 只往 list 里塞、UDF 关掉部分聚合。",
+      "收口：看 Shuffle Write 体积和 task 直方图；能 combine 就 combine，不能 combine 就加盐或拆热 key，不要加分区数。"
+    ],
+    "answer": "一句话：groupByKey 是「先按键把全部 value 搬到一个 task 再算」；reduceByKey / aggregateByKey 是「每个分区先局部合成，Shuffle 较小的中间结果，再合成一次」。Executor OOM 常常不是内存不够，是你把不可合并的整袋数据塞进了同一个 task。SQL 的 `groupBy.agg(sum)` 走的是后者；`collect_list` 和 Dataset 的 `groupByKey.mapGroups` 走的是前者。\n\n**先把事故钉死，别一上来背 API。** 用户行为表 2 亿行，要算每人订单数和金额。有人写成：\n\n```scala\n// 错：把每个 user 的全部行收成 Iterable，再在内存里数\nrdd.groupByKey()\n   .mapValues(orders => (orders.size, orders.map(_.amt).sum))\n```\n\nStage 的 Shuffle Write 几乎等于输入体积；某个大客户所在 task 把几千万行 list 进堆，Executor OOM。改成：\n\n```scala\nrdd.reduceByKey((a, b) => (a._1 + b._1, a._2 + b._2))  // 先 map 成 (user, (1, amt))\n```\n\n每个分区先把同一 user 收成一行中间结果，Shuffle 过去的是「分区数 × 用户数」量级，不是 2 亿行。大客户在每个分区里已经是一行，下游 task 只是把这几行再加起来。\n\n口令：分组是目的，不是手段。能局部合成，就不要把整袋 value 搬走。\n\n**三条 RDD API，按「combiner 长什么样」说。**\n\n1. **reduceByKey(func)**。`func` 必须对 value **结合且可交换**（`(a⊕b)⊕c = a⊕(b⊕c)`）。每个 map 分区先用 func 局部收，Shuffle `(K, 部分结果)`，reduce 端再用同一 func。输入输出类型相同：`V → V`。适合 sum、max、count（先 map 成 1）。\n2. **aggregateByKey(zeroValue)(seqOp, combOp)**。累加器类型 `U` 可以和 `V` 不同。`seqOp: (U, V) => U` 在分区内把一条 value 合进累加器；`combOp: (U, U) => U` 合并两个累加器。均值、同时要 sum 和 count、要一个结构体，都走它。`zeroValue` 必须是空的、可复制的，不要在里面放共享可变对象。\n3. **combineByKey(createCombiner, mergeValue, mergeCombiners)**。比 aggregateByKey 更底：第一条 value 怎么变成累加器、后续 value 怎么合、两个累加器怎么合，三个函数分开写。面试说到这一层即可，日常优先 SQL。\n\n`foldByKey` 是带零值的 reduceByKey。`groupByKey` **没有** createCombiner：Shuffle 的是原始 value，combine 端什么都不做。\n\n```scala\n// 均值：不能 reduceByKey 平均的平均\nval pair = rdd.map(x => (x.user, x.amt))\nval sumCnt = pair.aggregateByKey((0.0, 0L))(\n  (acc, v) => (acc._1 + v, acc._2 + 1L),\n  (a, b) => (a._1 + b._1, a._2 + b._2)\n)\nval avg = sumCnt.mapValues { case (s, c) => s / c }\n```\n\n**SQL / Dataset 不是自动安全，马甲要认得。**\n\nSpark SQL 的 `HashAggregate` 分 Partial 和 Final 两段，中间一次 Shuffle——这就是 map-side combine 的 Tungsten 版，off-heap unsafe row，比 Python RDD 更省。\n\n```sql\n-- 走部分聚合，Shuffle 的是每分区每 key 一行\nSELECT user_id, COUNT(*) AS cnt, SUM(amt) AS gmv\nFROM dwd_order\nGROUP BY user_id;\n\n-- 马甲：list 只能拼接，payload ≈ 全部行，等同 groupByKey\nSELECT user_id, COLLECT_LIST(item_id) AS items\nFROM dwd_order\nGROUP BY user_id;\n```\n\nDataset：\n- `groupByKey(f).mapGroups / flatMapGroups`：按 key 收齐再给你 Iterator，**就是 groupByKey**。类型安全不救命。\n- `groupByKey(f).reduceGroups` / `agg`：有 combiner，才像 reduceByKey。\n- `groupBy($\"user_id\").agg(sum, count)`：SQL 计划，优先这条。\n\n口令：看计划里有没有 Partial HashAggregate / ObjectHashAggregate；只有一个 SortAggregate 再 `collect_list`，税没减。\n\n**和相邻题划界，面试主动说。**\n- **Shuffle / 倾斜 (#9)**：税是什么、热点 key 怎么打散。本题讲「同一次 Shuffle，payload 差在有没有 map-side combine」。\n- **窄/宽依赖 (#26)**：两者都是宽依赖，都会切 Stage。宽依赖 ≠ 必须搬全部 value。\n- **AQE (#75)**：拆的是已经过大的 shuffle 分区。本题是计划阶段就别把不可 combine 的袋装数据写进计划。collect_list 的热 key，AQE 帮不上。\n- **Job/Stage/Task (#110)**：推测执行治长尾不治热 key。groupByKey 的热 key 复制两份一样 OOM。\n- **Driver/Executor OOM (#96)**：本题是 Executor 堆上一个 task 的 Iterable 炸了；`collect` 到 Driver 是另一层，别混。\n- **UDF (#89)**：`agg(udaf)` 或分组后 `mapGroups` 里跑 Python，优化器看不见 combiner，部分聚合会被关掉或退化成黑盒。\n- **Broadcast Join (#36)**：Join **没有** map-side combine（除非广播后本地算）。聚合的税和 Join 的税不是一种，不要用 reduceByKey 的思路去「预聚合 join 的右表」除非你真的在做半聚合后的维表。\n\n**为什么 reduceByKey 仍会 OOM——这是加分句。**\n1. **热 key**：combiner 之后那一个 key 仍然巨大。`collect_list` 一个头部商家 8000 万 SKU 行，局部合成也是 8000 万元素的数组。要加盐两阶段、拆热 key 单独链路，或根本不要收成 list（写明细、用近似结构）。\n2. **假 combine**：`seqOp` 只是 `list.append`。你写了 aggregateByKey，Shuffle 体积没降。\n3. **零值坑**：`aggregateByKey(mutable.ArrayBuffer())` 把同一个 buffer 当 zero，多 key 串数据。\n4. **分区过少**：combine 再好，200 个 key 挤在 2 个 task 也会炸；但 **加到 20000 分区救不了一个热 key**——那个 key 仍在一个分区。\n5. **Python RDD**：pickle 序列化、没有 Tungsten。同样逻辑优先 DataFrame。\n\n诊断就看 UI：\n- Shuffle Write ≈ 输入扫描，且没有 Partial Aggregate：你在走 groupByKey / collect_list。\n- Shuffle Write 远小于输入，但一根 task Shuffle Read 是中位数 50 倍：combine 有效，热 key 还在（#9、#75）。\n- Peak execution memory 在某个 task 上顶满：Iterable / hash map 在这个 task 里胀。\n\n口述案例：广告曝光 2 亿行要算每用户曝光次数。同学用 PySpark `rdd.groupByKey().mapValues(len)`，Shuffle 写了 180GB，一个 task OOM。改 `df.groupBy(\"uid\").count()` 之后 Shuffle 写 1.2GB，三分钟跑完。同一周另一人用 `collect_list(event_id)` 做「用户轨迹」，头部 uid 轨迹 4000 万，又 OOM——这不是没开 reduceByKey，是需求本身不能收成单机 list。改成按 uid 分盐写 parquet，下游用窗口或近似 sketch。\n\n收尾：面试官要听「groupByKey 搬整袋 → reduceByKey/aggregateByKey 先局部合成 → SQL sum/count 是后者、collect_list/mapGroups 是前者 → 热 key 和假 combine 仍会炸」。能主动说 Join 没有 combine、加分区救不了热 key，这题就过了。",
+    "followups": [
+      {
+        "q": "算人均、中位数，能不能 reduceByKey 把各分区的均值再平均？count distinct 为什么不像 count 那样能随便局部合成？",
+        "a": "均值必须带 (sum, count) 走 aggregateByKey / `SUM/COUNT` 再除，不能对各分区均值再平均——分区大小不同，会加权错。中位数没有结合律：各分区中位数的中位数不是全局中位数。要么近似（t-digest、Spark `percentile_approx`），要么按 key 把值写出再单 key 算，热 key 仍要拆。count distinct 的精确值也不能只靠「每分区一个 set 再并」之外更便宜的 combiner——set 并集的体积可以回到「几乎全部 unique」。工程上 Partial 用 `HashSet` 或 HyperLogLog：`approx_count_distinct` / `HLL` 才是可 combine 的结构；精确 `COUNT(DISTINCT)` 往往是两阶段 Shuffle（先按 distinct 列再聚合）或 Bitmap，计划里你会看到两段 Aggregate。面试说清「能 combine 的是可合并结构，不是任意统计量」。"
+      },
+      {
+        "q": "DataFrame groupBy 和 RDD groupByKey 看起来都叫 groupBy，Spark UI 上怎么证明走了 map-side combine？collect_list、UDAF、mapGroups 分别掉进哪一边？",
+        "a": "看 SQL 页物理计划：`HashAggregate` 出现两次（Partial + Final），中间 `Exchange`，就是 map-side combine。`ObjectHashAggregate` 也一样，只是累加器是对象。只有一次 Aggregate 且孩子是 `Sort` + 全量 `Exchange`，再跟 `collect_list` / `collect_set`，payload 接近全量。RDD 页看 Shuffle Write Bytes：groupByKey 接近输入；reduceByKey 小一个数量级以上（均匀 key 时）。`collect_list`：假 combine，list 拼接。普通 UDAF 若没实现 `buffer` 合并或标了不可 partial，优化器关掉部分聚合。Python `mapGroups` / `groupByKey`：按 key 收齐 Iterator 再进 UDF，就是 groupByKey，还丢了 codegen。能写成 `groupBy.agg` 内置函数就不要 `mapGroups`。"
+      },
+      {
+        "q": "已经改成 reduceByKey / SQL count，一个 uid 仍然把 task 打爆。加 spark.sql.shuffle.partitions、开推测执行、开 AQE，哪个有用？",
+        "a": "加全局分区数：把均匀的 key 摊开，**热 key 仍在一个分区**，Shuffle Read 那根针还在。推测执行复制慢 task，热 key 两份一起 OOM 还多占核（#110）。AQE skew join 拆的是 Join 的过大分区，对 `groupBy` 热 key 有时能拆 shuffle 分区，但 `collect_list` 这类「结果必须是一整袋」拆完还要拼回来，内存峰值仍在。真治热 key：① 业务过滤无效热点（空 uid、unknown）；② 加盐两阶段聚合——`uid` 拼随机盐局部 count，再去盐再 sum，count/sum 可以，list 不行；③ 热 key 走单独链路，冷 key 走普通聚合；④ 需求改成近似或不出单机 list。先看 Stage 的 task 直方图和 Top 分区 Shuffle Read，确认是一根针还是全体胖，再选药。"
+      }
+    ],
+    "pitfalls": [
+      "把 groupByKey().mapValues(len) 当成 count，Shuffle 体积等于全表",
+      "以为 DataFrame groupBy 一定安全，collect_list / mapGroups 仍是整袋搬走",
+      "reduceByKey 对各分区均值再平均，或对中位数求中位数",
+      "aggregateByKey 的 zeroValue 用同一个可变 ArrayBuffer，多 key 串数据",
+      "seqOp 只往 list 里 append，口头说了 combine 实际没减税",
+      "热 key 上加 spark.sql.shuffle.partitions 或开推测执行",
+      "Python RDD groupByKey 跑通小样本就上生产，忽略 pickle 和堆上 Iterable",
+      "把 Join Shuffle 和聚合 Shuffle 当成同一种税，用 combine 思路去「优化」大表 Join"
+    ],
+    "keywords": [
+      "groupByKey",
+      "reduceByKey",
+      "aggregateByKey",
+      "map-side combine",
+      "部分聚合",
+      "collect_list"
+    ],
+    "anchor": "能局部合成就不要把整袋 value 搬走：reduceByKey / aggregateByKey 和 SQL 带 combiner 的 agg 是 map-side combine；groupByKey、collect_list、mapGroups 是把税一次性交完。"
   }
 ]
