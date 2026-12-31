@@ -706,5 +706,11 @@
     "slug": "ab-ratio-metric-delta-method",
     "title": "实验按人随机，却拿每笔订单做 t 检验，p 值小得吓人。比率指标的方差怎么估？分析单元为什么必须对齐随机化单元？",
     "category": "A/B实验"
+  },
+  {
+    "date": "2026-12-31",
+    "slug": "biz-churn-definition-winback-increment",
+    "title": "流失用户怎么划？召回券发出去回流率很高，怎么判断不是把本来会自己回来的人算成增量？",
+    "category": "业务分析"
   }
 ]

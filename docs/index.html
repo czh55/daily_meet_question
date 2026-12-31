@@ -15,7 +15,7 @@
             <a href="index.html" class="logo">
                 <span class="logo-icon">&#x25C7;</span>
             </a>
-            <span class="header-date">2026-12-30</span>
+            <span class="header-date">2026-12-31</span>
         </div>
     </header>
 
@@ -27,14 +27,14 @@
 
         <div class="today-problem">
             <div class="today-label">&#x1F4C5; 今日推荐</div>
-            <h2><a href="archive/2026-12-30.html">#118 实验按人随机，却拿每笔订单做 t 检验，p 值小得吓人。比率指标的方差怎么估？分析单元为什么必须对齐随机化单元？</a></h2>
+            <h2><a href="archive/2026-12-31.html">#119 流失用户怎么划？召回券发出去回流率很高，怎么判断不是把本来会自己回来的人算成增量？</a></h2>
             <div class="today-meta">
-                <span class="problem-type tag-ab">A/B实验</span>
+                <span class="problem-type tag-biz">业务分析</span>
                 <span class="problem-difficulty difficulty-medium">中等</span>
             </div>
             <p style="margin-top:12px; color:var(--text-secondary); font-size:0.9rem;">
-                考察候选人会不会把日志里的每一行当成独立样本。要讲清随机化单元、分析单元、观测粒度三层；人均 GMV、CTR、客单价是比率，分子分母都随机；把订单当独立样本会把标准误压扁、假显著。只会背「做 t 检验」却说不清 p 值为什么虚小、客单价为什么常是选择样本，这题就浅了。...
-                <a href="archive/2026-12-30.html">[查看完整讲解]</a>
+                考察候选人会不会把「N 天没来」当成流失，以及会不会把召回券发出去之后的回流当成增量。要讲清活跃定义、沉默窗、确认窗、右删失，以及召回的反事实是「假如没发券这些人会不会回来」。均值回归会把「刚好静默到被圈出来」的自然回流记成战报。只会说「做个流失预警」或拿召回 GMV 当增量，这题就浅了。...
+                <a href="archive/2026-12-31.html">[查看完整讲解]</a>
             </p>
         </div>
 
@@ -42,6 +42,12 @@
             <h2>&#x1F4DA; 往期归档</h2>
             <div class="archive-grid">
                 <div class="archive-item">
+            <a href="archive/2026-12-30.html">
+                <div class="archive-date">2026-12-30</div>
+                <div class="archive-title">实验按人随机，却拿每笔订单做 t 检验，p 值小得吓人。比率指标的方差怎么估？分析单元为什么必须对齐随机化单元？</div>
+                <span class="archive-type problem-type tag-ab">A/B实验</span>
+            </a>
+        </div><div class="archive-item">
             <a href="archive/2026-12-29.html">
                 <div class="archive-date">2026-12-29</div>
                 <div class="archive-title">groupByKey 把 2 亿行收成 list 后 Executor OOM，reduceByKey 为什么能活？map-side combine 和 SQL groupBy 是一回事吗？</div>
@@ -801,10 +807,10 @@
         </div><div class="type-card">
             <div class="type-card-header">
                 <span class="problem-type tag-biz">业务分析</span>
-                <span class="type-count">10 题</span>
+                <span class="type-count">11 题</span>
             </div>
             <ul class="type-problem-list">
-                <li><a href="archive/2026-12-23.html">新品频道 GMV 很好看，老品掉了一截。怎么判断是增量还是互噬？互噬怎么量化？</a><span class="type-item-date">2026-12-23</span></li><li><a href="archive/2026-12-16.html">好评率涨了、人均时长也涨了，流失却在加速。只分析「还在的人」为什么会骗人？</a><span class="type-item-date">2026-12-16</span></li><li><a href="archive/2026-12-09.html">投放报表用末次点击归因，各渠道 ROI 都好看，加起来却不是增量。归因和增量差在哪？</a><span class="type-item-date">2026-12-09</span></li><li><a href="archive/2026-12-02.html">用户 LTV 怎么算？拿历史累计消费当生命周期价值、再和 CAC 比，哪里会骗人？</a><span class="type-item-date">2026-12-02</span></li><li><a href="archive/2026-11-25.html">没有 A/B 时，怎么评估一次大促或运营活动的增量效果？前后对比为什么会骗人？</a><span class="type-item-date">2026-11-25</span></li><li><a href="archive/2026-11-18.html">切片结论和整体相反是怎么回事？辛普森悖论和混杂你怎么处理？</a><span class="type-item-date">2026-11-18</span></li><li><a href="archive/2026-11-06.html">核心指标突然跌了，你怎么做波动归因和贡献度拆解？</a><span class="type-item-date">2026-11-06</span></li><li><a href="archive/2026-10-17.html">给一个新功能设计埋点，你会怎么做？怎么保证数据能用来算指标？</a><span class="type-item-date">2026-10-17</span></li><li><a href="archive/2026-10-03.html">什么是队列分析？和普通留存有何不同？</a><span class="type-item-date">2026-10-03</span></li><li><a href="archive/2026-09-14.html">如何做转化漏斗分析？转化率掉了怎么拆？</a><span class="type-item-date">2026-09-14</span></li>
+                <li><a href="archive/2026-12-31.html">流失用户怎么划？召回券发出去回流率很高，怎么判断不是把本来会自己回来的人算成增量？</a><span class="type-item-date">2026-12-31</span></li><li><a href="archive/2026-12-23.html">新品频道 GMV 很好看，老品掉了一截。怎么判断是增量还是互噬？互噬怎么量化？</a><span class="type-item-date">2026-12-23</span></li><li><a href="archive/2026-12-16.html">好评率涨了、人均时长也涨了，流失却在加速。只分析「还在的人」为什么会骗人？</a><span class="type-item-date">2026-12-16</span></li><li><a href="archive/2026-12-09.html">投放报表用末次点击归因，各渠道 ROI 都好看，加起来却不是增量。归因和增量差在哪？</a><span class="type-item-date">2026-12-09</span></li><li><a href="archive/2026-12-02.html">用户 LTV 怎么算？拿历史累计消费当生命周期价值、再和 CAC 比，哪里会骗人？</a><span class="type-item-date">2026-12-02</span></li><li><a href="archive/2026-11-25.html">没有 A/B 时，怎么评估一次大促或运营活动的增量效果？前后对比为什么会骗人？</a><span class="type-item-date">2026-11-25</span></li><li><a href="archive/2026-11-18.html">切片结论和整体相反是怎么回事？辛普森悖论和混杂你怎么处理？</a><span class="type-item-date">2026-11-18</span></li><li><a href="archive/2026-11-06.html">核心指标突然跌了，你怎么做波动归因和贡献度拆解？</a><span class="type-item-date">2026-11-06</span></li><li><a href="archive/2026-10-17.html">给一个新功能设计埋点，你会怎么做？怎么保证数据能用来算指标？</a><span class="type-item-date">2026-10-17</span></li><li><a href="archive/2026-10-03.html">什么是队列分析？和普通留存有何不同？</a><span class="type-item-date">2026-10-03</span></li><li><a href="archive/2026-09-14.html">如何做转化漏斗分析？转化率掉了怎么拆？</a><span class="type-item-date">2026-09-14</span></li>
             </ul>
         </div><div class="type-card">
             <div class="type-card-header">
