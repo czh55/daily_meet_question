@@ -712,5 +712,11 @@
     "slug": "biz-churn-definition-winback-increment",
     "title": "流失用户怎么划？召回券发出去回流率很高，怎么判断不是把本来会自己回来的人算成增量？",
     "category": "业务分析"
+  },
+  {
+    "date": "2027-01-01",
+    "slug": "sql-grouping-sets-rollup-cube",
+    "title": "渠道×城市 GMV 既要交叉明细又要小计总计，三次 GROUP BY UNION ALL 会扫三遍。ROLLUP 和 CUBE 差在哪？为什么不能用 NULL 认汇总行？",
+    "category": "SQL"
   }
 ]

@@ -1,0 +1,193 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>渠道×城市 GMV 既要交叉明细又要小计总计，三次 GROUP BY UNION ALL 会扫三遍。ROLLUP 和 CUBE 差在哪？为什么不能用 NULL 认汇总行？ | 每日面试问答</title>
+    <link rel="stylesheet" href="../style.css">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&family=Noto+Sans+SC:wght@400;500;600;700&display=swap" rel="stylesheet">
+</head>
+<body>
+    <header class="site-header">
+        <div class="container">
+            <a href="../index.html" class="logo">
+                <span class="logo-icon">&#x25C7;</span>
+            </a>
+            <span class="header-date">2027-01-01</span>
+        </div>
+    </header>
+
+    <main class="container">
+        <article class="problem-card">
+            <header class="problem-header">
+                <div class="problem-meta">
+                    <span class="problem-id">#120</span>
+                    <span class="problem-type tag-sql">SQL</span>
+                    <span class="problem-difficulty difficulty-medium">中等</span>
+                </div>
+                <h1 class="problem-title">渠道×城市 GMV 既要交叉明细又要小计总计，三次 GROUP BY UNION ALL 会扫三遍。ROLLUP 和 CUBE 差在哪？为什么不能用 NULL 认汇总行？</h1>
+                <div class="topic-row"><span class="topic-chip">GROUPING SETS</span><span class="topic-chip">ROLLUP</span><span class="topic-chip">CUBE</span><span class="topic-chip">GROUPING()</span><span class="topic-chip">小计总计</span></div>
+            </header>
+
+            <section class="section">
+                <h2 class="section-title">
+                    <span class="section-icon">&#x1F3AF;</span>
+                    考察意图
+                </h2>
+                <div class="problem-description">
+                    <p>考察候选人会不会把「一张事实同时出明细、小计、总计」写成三次扫描，以及会不会用列上的 NULL 当汇总标记。要讲清：ROLLUP 是层级小计，CUBE 是全组合，GROUPING SETS 是精确清单；GROUPING() 区分「维值真是 NULL」和「这一行被卷上去了」。只会 UNION ALL 三次 GROUP BY、或把 UV / 转化率拿去 ROLLUP 再相加，这题就浅了。</p>
+                </div>
+            </section>
+
+            <section class="section">
+                <h2 class="section-title">
+                    <span class="section-icon">&#x1F4D0;</span>
+                    回答框架
+                </h2>
+                <div class="framework-box">
+                    <ol class="answer-framework"><li>先点破：明细、小计、总计是同一批行的不同分组粒度，不是三张表、也不是 Excel 再加一遍。</li><li>选型：只要从细到粗的层级小计用 ROLLUP；要任意组合用 GROUPING SETS；CUBE 是 2^n，列一多就炸。</li><li>认行：用 GROUPING(col) / grouping_id，禁止 WHERE city IS NULL 或 IFNULL(city,'总计')。</li><li>度量：只有可加度量能从细卷到粗；UV、转化率、客单价必须在每一层自己重算。</li><li>收口：一次聚合出多粒度，下游按分组标记过滤；汇总行禁止再 SUM 进总计。</li></ol>
+                </div>
+            </section>
+
+            <section class="section highlight-box">
+                <h2 class="section-title">
+                    <span class="section-icon">&#x1F4AC;</span>
+                    参考答案（口述版）
+                </h2>
+                <div class="answer-body">
+                    <p>一句话：报表上的明细、小计、总计，是对同一张事实表做多套 GROUP BY。GROUPING SETS 一次声明这些分组；ROLLUP 是「一层层往上卷」的快捷写法，CUBE 是「所有组合都要」。小计行维列上的 NULL 是占位，不是「这个城市叫空」。认汇总行看 GROUPING()，不看 IS NULL。</p>
+<p><strong>先把会错的 SQL 钉死。</strong> 面试官要「12 月每个渠道×城市的 GMV，加上每个渠道小计、每个城市小计、全站总计」。常见错法：</p>
+<pre><code>-- 错 1：扫三遍，再用 NULL 当小计标记
+SELECT channel, city, SUM(pay_amt) AS gmv
+FROM dwd_pay_success
+WHERE dt BETWEEN DATE '2026-12-01' AND DATE '2026-12-31'
+GROUP BY channel, city
+UNION ALL
+SELECT channel, NULL, SUM(pay_amt)
+FROM dwd_pay_success
+WHERE dt BETWEEN DATE '2026-12-01' AND DATE '2026-12-31'
+GROUP BY channel
+UNION ALL
+SELECT NULL, NULL, SUM(pay_amt)
+FROM dwd_pay_success
+WHERE dt BETWEEN DATE '2026-12-01' AND DATE '2026-12-31';</code></pre>
+<p>三处问题：<br>- 事实扫三遍，过滤条件稍不一致就对不齐（和条件聚合那题 #92 同一病：本该一次扫描）。<br>- 城市真是 NULL（未知城市）时，明细行和渠道小计行长得一样，下游 <code>WHERE city IS NULL</code> 会把未知城市当小计。<br>- 若写成 UNION 不是 UNION ALL，两行碰巧同值会被去重；小计和明细撞车更隐蔽。</p>
+<p>口令：多粒度是分组清单，不是多次查询；汇总标记是分组函数，不是维值。</p>
+<p><strong>GROUPING SETS：把清单写清楚。</strong></p>
+<pre><code>SELECT
+  channel,
+  city,
+  SUM(pay_amt) AS gmv,
+  GROUPING(channel) AS g_channel,
+  GROUPING(city)    AS g_city
+FROM dwd_pay_success
+WHERE dt BETWEEN DATE '2026-12-01' AND DATE '2026-12-31'
+GROUP BY GROUPING SETS (
+  (channel, city),  -- 交叉明细
+  (channel),        -- 渠道小计
+  (city),           -- 城市小计
+  ()                -- 总计
+);</code></pre>
+<p><code>GROUPING(col)=1</code> 表示这一行没有按 col 分组，col 被卷掉了；<code>=0</code> 表示这一行的 col 是真实维值（包括真 NULL）。展示层：</p>
+<pre><code>CASE WHEN GROUPING(city)=1 THEN '(all)'
+     ELSE COALESCE(city, '(unknown)')
+END AS city_label</code></pre>
+<p>未知城市和总计从此不会焊在一起。<code>IFNULL(city,'总计')</code> 是高压线。</p>
+<p><strong>ROLLUP 是层级，CUBE 是全组合，不要混着用。</strong></p>
+<p>两列时：</p>
+<pre><code>ROLLUP(channel, city)
+  = GROUPING SETS ((channel, city), (channel), ())
+  -- 有渠道小计、总计，没有「城市小计」
+
+CUBE(channel, city)
+  = GROUPING SETS ((channel, city), (channel), (city), ())
+  -- 四个全要
+
+ROLLUP(city, channel)  -- 列顺序反了
+  = ((city, channel), (city), ())
+  -- 变成城市小计，没有渠道小计</code></pre>
+<p>三列 <code>CUBE(a,b,c)</code> 是 8 套分组，四列是 16 套。面试口令：CUBE 的套数是 2^n，n 是卷进去的维数；只要层级树（省→市→区→明细）用 ROLLUP，不要图省事写 CUBE。只要交叉里的某几套，把清单交给 GROUPING SETS，别用 CUBE 再 WHERE 扔掉。</p>
+<p>Hive / Spark 里常见 <code>grouping_id()</code> / <code>grouping__id</code>：位图，对应列 GROUPING=1 就置位。过滤「只要明细+总计」可以 <code>WHERE grouping_id() IN (0, 3)</code>（两列时总计是 11b=3），但位顺序跟列顺序绑定，口述优先用 <code>GROUPING(col)</code>，少背魔数。</p>
+<p><strong>度量能不能卷，看可加性（#73）。</strong></p>
+<pre><code>-- GMV 可加：渠道小计 = 该渠道下各城之和，总计 = 各渠道之和
+SUM(pay_amt)
+
+-- 错：把各城转化率 ROLLUP 再 AVG / 再 SUM
+AVG(pay_uv * 1.0 / uv)
+
+-- 对：每一层自己做 ratio-of-sums
+SUM(pay_uv) * 1.0 / NULLIF(SUM(uv), 0)</code></pre>
+<p>COUNT DISTINCT 更狠：同一用户跨渠道下单，渠道层 UV 相加会大于总计层 UV。ROLLUP 里的 <code>COUNT(DISTINCT user_id)</code> 是<strong>每一套分组各自去重</strong>，不是把子组的 UV 加起来。口令：可加的 SUM 才能「细加总得粗」；UV、转化率、客单价、留存，每一层是一条新指标，只是碰巧写在同一句 SQL 里。</p>
+<p>客单价同理：小计行要 <code>SUM(gmv)/COUNT(DISTINCT order_id)</code>，不要 <code>AVG(各城客单价)</code>——各城单量不同，算术平均 ≠ 总体客单价。和人均那题（#87）同一句话：人均是比率，分母变了就要重算。</p>
+<p><strong>下游禁止把结果再 SUM 一遍。</strong> 把 GROUPING SETS 的输出直接 <code>SELECT SUM(gmv)</code>，明细+小计+总计会加在一起，金额直接翻倍翻三倍。报表层、二次聚合必须带上分组标记：</p>
+<pre><code>-- 只要交叉明细给明细表
+WHERE g_channel=0 AND g_city=0
+
+-- 只要渠道小计给渠道看板
+WHERE g_channel=0 AND g_city=1</code></pre>
+<p>这和 JOIN 膨胀（#99）对偶：那边是行被复制后 SUM 炸；这边是粒度混在一张结果里再 SUM 炸。爆炸源一个是键，一个是分组套。</p>
+<p><strong>和邻近题划界。</strong><br>- <strong>条件聚合 (#92)</strong>：同一行上切多列（新客 GMV | 老客 GMV）。GROUPING SETS 切的是多行粒度（明细行 | 小计行）。宽表用 CASE，小计用 SETS。PIVOT 是切列的糖，不是切粒度的糖。<br>- <strong>可加 / 半可加 / 不可加 (#73)</strong>：ROLLUP 只对可加度量「细=粗的和」。库存期末、UV、率，层上重算。<br>- <strong>JOIN 膨胀 (#99)</strong>：先按事实粒度聚合再 JOIN。GROUPING SETS 是聚合内部的多套分组，仍然先保证进聚合的行没被一对多复制。<br>- <strong>窗口帧 (#85)</strong>：<code>SUM() OVER()</code> 给每行贴上「组内合计」还不丢明细行，适合算占比。GROUPING SETS 会<strong>多出</strong>小计行。要占比：明细行 <code>gmv / SUM(gmv) OVER (PARTITION BY channel)</code>；要单独一行小计：SETS。两件事不要互相冒充。<br>- <strong>TopN (#78)</strong>：每组前 N 行还是明细粒度。不要 <code>GROUP BY ROLLUP</code> 再 LIMIT 10，小计行会被排进去。</p>
+<p>口述例子：运营要渠道×城市 GMV 交叉表，底部合计、右侧合计。有人用 CUBE 图省事，维再加「品类」变成 8 套分组，交叉表单元格对不上，因为多出了品类小计行被透视进格子。改成 <code>GROUPING SETS ((channel, city), (channel), (city), ())</code>，品类根本不进分组。另一例：未知城市占 2%，有人 <code>COALESCE(city,'总计')</code>，未知被吃进总计标签，渠道小计和总计对不上 2 个点，对账一周。第三例：各城转化率做 ROLLUP 平均，全站转化率被小城拉平——该用全站支付人数 / 全站 UV。</p>
+<p>收尾：面试官要听「多粒度 = 分组清单 → ROLLUP 层级、CUBE 全组合、SETS 精确清单 → GROUPING() 认行 → 可加才能卷，率与 UV 每层重算」。能主动说 NULL 不是汇总标记、CUBE 是 2^n、结果集不能再 SUM，这题就过了。</p>
+                </div>
+            </section>
+
+            <section class="section">
+                <h2 class="section-title">
+                    <span class="section-icon">&#x1F50D;</span>
+                    关键词
+                </h2>
+                <div class="keyword-row"><span class="keyword-chip">GROUPING SETS</span><span class="keyword-chip">ROLLUP</span><span class="keyword-chip">CUBE</span><span class="keyword-chip">GROUPING()</span><span class="keyword-chip">小计</span><span class="keyword-chip">可加性</span></div>
+            </section>
+
+            <section class="section">
+                <h2 class="section-title">
+                    <span class="section-icon">&#x1F4AD;</span>
+                    面试官可能的追问
+                </h2>
+                <div class="followups">
+                    <div class="followup-item">
+            <h4>追问 1：三列 region、channel、city，ROLLUP、CUBE、只要「明细+渠道小计+总计」各写出 GROUPING SETS。CUBE 多少套？</h4>
+            <div class="followup-answer"><p>ROLLUP(region, channel, city) = ((region,channel,city), (region,channel), (region), ())，四套，沿从右往左剥。CUBE 三列 2^3=8 套：三个维的所有子集，包括 (channel, city)、(city)、(channel) 这些 ROLLUP 没有的横切。只要明细+渠道小计+总计：<code>GROUPING SETS ((region, channel, city), (channel), ())</code>。渠道小计不带 region，和 ROLLUP 里的 (region,channel) 不是同一套——后者是「每个大区下的渠道小计」。面试把「小计」说成人话：按哪些键还在、哪些键被卷掉。套数选错，交叉表会多出行或少出行。</p></div>
+        </div>
+<div class="followup-item">
+            <h4>追问 2：维值本身是 NULL 时，GROUPING() 和 IS NULL 差在哪？Spark 的 grouping_id 怎么读？展示层怎么写标签？</h4>
+            <div class="followup-answer"><p>同一列会出现两种 NULL：真值 NULL（未知城市，GROUPING(city)=0）和卷掉后的占位 NULL（GROUPING(city)=1）。<code>city IS NULL</code> 两种都抓住，所以不能当汇总过滤器。GROUPING 只看「这一套分组有没有包含该列」，跟值无关。两列时 grouping_id 常见高位对应参数列表左边：CUBE(channel, city) 总计 id=3（两列都卷），只卷 city 的渠道小计 id=1，只卷 channel 的城市小计 id=2，明细 0。引擎位序会变，生产用 GROUPING(col) 拼标签更稳。标签：<code>CASE WHEN GROUPING(city)=1 THEN '(all)' ELSE COALESCE(city,'(unknown)') END</code>。不要把 '(all)' 写回事实表当城市名。</p></div>
+        </div>
+<div class="followup-item">
+            <h4>追问 3：转化率、UV、客单价能放进 ROLLUP 吗？窗口 SUM() OVER 能替代小计行吗？结果集被 BI 再汇总会怎样？</h4>
+            <div class="followup-answer"><p>能写在同一句 SELECT 里，但不能「用下层结果加总」。转化率每一套分组都做 SUM(支付)/SUM(访问)；UV 用 COUNT DISTINCT，总计层会小于各渠道 UV 之和（跨渠道用户）。客单价 SUM(gmv)/COUNT(订单)，禁止 AVG(各城客单价)。窗口 SUM() OVER (PARTITION BY channel) 给每条明细贴渠道合计，行数不变，适合算占比、贡献；它不会多出小计行。看板要单独一行「合计」，仍用 GROUPING SETS。BI 若按 GMV 再 SUM 且没过滤分组标记，明细+小计+总计叠三次，对账必炸。契约：结果表带 grain 列或 g_* 标记，语义层默认只暴露明细粒，小计当单独数据集或由 BI 自己卷可加度量。</p></div>
+        </div>
+                </div>
+            </section>
+
+            <section class="section pitfalls-section">
+                <h2 class="section-title">
+                    <span class="section-icon">&#x26A0;&#xFE0F;</span>
+                    常见踩坑
+                </h2>
+                <div class="pitfalls">
+                    <ul class="pitfall-list"><li>三次 GROUP BY UNION ALL 扫三遍表，过滤条件稍不一致就对不齐</li><li>用维列 NULL 或 IFNULL(city,'总计') 认汇总行，未知维值和总计焊死</li><li>只要层级小计却写 CUBE，2^n 套分组把交叉表撑爆</li><li>ROLLUP 列顺序写反，小计层级不是业务要的那棵树</li><li>把 UV、转化率、客单价当可加度量从细加到粗</li><li>把 GROUPING SETS 结果再 SUM，明细和小计叠进总计</li><li>用窗口合计冒充小计行，或反过来用 ROLLUP 冒充每行占比</li><li>UNION 去重把碰巧同值的明细和小计焊成一行</li></ul>
+                </div>
+            </section>
+
+            <section class="section anchor-section">
+                <h2 class="section-title">
+                    <span class="section-icon">&#x1F9E0;</span>
+                    记忆锚点
+                </h2>
+                <blockquote class="anchor-quote">明细和小计是同一事实的不同分组：ROLLUP 出层级、CUBE 出全组合、GROUPING SETS 出清单；认汇总行看 GROUPING() 不看 NULL，不可加指标每层重算。</blockquote>
+            </section>
+        </article>
+    </main>
+
+    <footer class="site-footer">
+        <div class="container">
+            <p>每日面试问答 &mdash; 用结构化口述，把「知道名词」练成「答得出深度」</p>
+            <p class="footer-meta">基于 <a href="https://github.com/czh55/daily_meet_question">daily_meet_question</a> · Cursor Automations 自动生成</p>
+        </div>
+    </footer>
+</body>
+</html>
