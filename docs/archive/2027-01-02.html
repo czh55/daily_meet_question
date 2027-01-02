@@ -1,0 +1,205 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>明细事实按天×SKU，汇总表按月×类目。汇总事实还能挂明细商品维吗？什么是收缩维？ | 每日面试问答</title>
+    <link rel="stylesheet" href="../style.css">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&family=Noto+Sans+SC:wght@400;500;600;700&display=swap" rel="stylesheet">
+</head>
+<body>
+    <header class="site-header">
+        <div class="container">
+            <a href="../index.html" class="logo">
+                <span class="logo-icon">&#x25C7;</span>
+            </a>
+            <span class="header-date">2027-01-02</span>
+        </div>
+    </header>
+
+    <main class="container">
+        <article class="problem-card">
+            <header class="problem-header">
+                <div class="problem-meta">
+                    <span class="problem-id">#121</span>
+                    <span class="problem-type tag-dw">数仓建模</span>
+                    <span class="problem-difficulty difficulty-medium">中等</span>
+                </div>
+                <h1 class="problem-title">明细事实按天×SKU，汇总表按月×类目。汇总事实还能挂明细商品维吗？什么是收缩维？</h1>
+                <div class="topic-row"><span class="topic-chip">收缩维</span><span class="topic-chip">聚合事实表</span><span class="topic-chip">粒度</span><span class="topic-chip">一致性维度</span><span class="topic-chip">上卷</span></div>
+            </header>
+
+            <section class="section">
+                <h2 class="section-title">
+                    <span class="section-icon">&#x1F3AF;</span>
+                    考察意图
+                </h2>
+                <div class="problem-description">
+                    <p>考察候选人会不会把 DWS / 月汇总当成「同一张事实表的缓存」。明细按天×SKU，汇总按月×类目之后，粒度已经变了：只能挂同粒或更粗的收缩维，不能再 JOIN 明细商品维去切 SKU。要讲清聚合事实表、收缩维与一致性维度的关系，以及可加度量才能预卷、UV/转化率必须按新粒重算。只会说「先聚合再加速」或把月表再 SUM 出 UV，这题就浅了。</p>
+                </div>
+            </section>
+
+            <section class="section">
+                <h2 class="section-title">
+                    <span class="section-icon">&#x1F4D0;</span>
+                    回答框架
+                </h2>
+                <div class="framework-box">
+                    <ol class="answer-framework"><li>先点破：聚合事实表是一张更粗粒度的新事实表，不是明细的物化视图缓存。</li><li>维必须收缩：事实挂的维，粒度不能细于事实本身；月×类目只能挂月份维、类目维。</li><li>收缩维是一致性维的上卷子集：同一自然键体系、同一代理键族，禁止另造一套 month_id。</li><li>度量：可加的 SUM 才能从细预卷到粗；COUNT DISTINCT、转化率、客单价必须在新粒上重算。</li><li>收口：查询按 grain 导航；禁止明细+汇总无标记 UNION 后再 SUM。</li></ol>
+                </div>
+            </section>
+
+            <section class="section highlight-box">
+                <h2 class="section-title">
+                    <span class="section-icon">&#x1F4AC;</span>
+                    参考答案（口述版）
+                </h2>
+                <div class="answer-body">
+                    <p>一句话：汇总表不是明细跑得快的那份拷贝，是<strong>另一张事实表</strong>，一行代表更粗的一件事（一个月×一个类目，而不是一天×一个 SKU）。维只能跟事实一样粗或更粗——这叫收缩维（shrunken dimension）。月×类目的事实上再 JOIN <code>dim_sku</code>，不是加速，是把 grain 改脏。</p>
+<p><strong>先把会炸的模型钉死。</strong> 面试官给：<code>fct_order_line</code> 粒度是 <code>(dt, sku_sk, ...)</code>，日报按 SKU。有人为了看板快，建了 <code>ads_gmv_month_cat</code>：</p>
+<pre><code>-- 错 1：月×类目的事实，还挂着明细 sku_sk
+CREATE TABLE ads_gmv_month_cat AS
+SELECT
+  date_trunc('month', dt) AS month_dt,
+  category_id,
+  sku_sk,                 -- grain 名存实亡：一行不再是「月×类目」
+  SUM(line_amt) AS gmv
+FROM fct_order_line
+GROUP BY 1, 2, 3;
+
+-- 错 2：月表不挂 sku，查询时再 JOIN 明细维
+SELECT m.month_dt, s.sku_name, m.gmv
+FROM ads_gmv_month_cat m
+JOIN dim_sku s ON s.category_id = m.category_id;
+-- 一类目 N 个 SKU，GMV 被复制 N 倍，和 JOIN 膨胀同一病
+
+-- 错 3：把各月各品类 UV 再 SUM，当全站月 UV
+SELECT month_dt, SUM(uv) AS site_uv
+FROM ads_gmv_month_cat
+GROUP BY 1;
+-- 跨类目用户被加了多遍</code></pre>
+<p>口令：预聚合改的是事实粒度；维和度量都必须跟着新粒走，不能只改 GROUP BY 列还假装还是原来那张表。</p>
+<p><strong>聚合事实表（aggregate fact）怎么建。</strong></p>
+<p>它是总线矩阵上的一条新过程：「月度类目销售」，不是「订单行」的别名。主键/退化键要能说出「一行代表什么」：</p>
+<pre><code>CREATE TABLE fct_gmv_month_cat (
+  month_sk      INT,       -- 收缩后的日期维：月份
+  category_sk   BIGINT,    -- 收缩后的商品维：类目
+  gmv           DECIMAL(18,2),   -- 可加，从行 SUM 上来
+  qty           BIGINT,          -- 可加
+  order_cnt     BIGINT,          -- 头粒度 COUNT，见下
+  pay_uv        BIGINT           -- 不可加，本层 COUNT DISTINCT，禁止再 SUM
+);
+-- 一行 = 一个自然月 × 一个类目。没有 sku_sk，没有日。</code></pre>
+<p>从明细装载：</p>
+<pre><code>INSERT OVERWRITE fct_gmv_month_cat
+SELECT
+  d.month_sk,
+  s.category_sk,
+  SUM(f.line_amt) AS gmv,
+  SUM(f.qty)      AS qty,
+  COUNT(DISTINCT f.order_id) AS order_cnt,
+  COUNT(DISTINCT f.user_sk)  AS pay_uv
+FROM fct_order_line f
+JOIN dim_date d ON d.date_sk = f.date_sk
+JOIN dim_sku  s ON s.sku_sk  = f.sku_sk      -- 用下单当时的 Type2 版本
+GROUP BY d.month_sk, s.category_sk;</code></pre>
+<p>对账：同一 <code>month_sk</code> 上 <code>SUM(fct_gmv_month_cat.gmv)</code> 必须等于明细 <code>SUM(line_amt)</code>（可加度量）。<code>SUM(pay_uv)</code> <strong>不许</strong>等于全站 UV——那不是 bug，是不可加。全站月 UV 要么另建 <code>fct_gmv_month</code>（只按月），要么回明细 <code>COUNT DISTINCT</code>。和可加性那题（#73）、GROUPING SETS 那题（#120）同一句话：细加总得粗，只对可加度量成立。</p>
+<p><code>order_cnt</code> 有坑：行事实上 <code>COUNT(DISTINCT order_id)</code> 按类目去重，一单跨类目会在两个类目各计 1，类目之和大于头上的订单数。这和头行粒度（#114）对账：订单数的权威在头事实；类目订单数是「触及该类目的单数」，说明书写清，不要拿去加总对头。</p>
+<p><strong>收缩维（shrunken dimension）是什么。</strong></p>
+<p>维的粒度必须 ≤ 事实的粒度（这里「≤」指更粗或相等）。月×类目事实：<br>- 可以挂：月份、类目、大区（若类目之上还有一层且一对多清晰）、渠道（若装载时就按渠道切过）。<br>- 不可以挂：日、SKU、订单、用户明细。挂了不是「多点属性」，是一对多复制度量。</p>
+<p>收缩维不是另做一套私有维，它是一致性维（#72）的<strong>上卷子集</strong>：</p>
+<pre><code>-- 日期维的收缩：一个月一行，month_sk 来自同一份 dim_date
+CREATE TABLE dim_month AS
+SELECT DISTINCT
+  month_sk,            -- 建议 = 该月 1 号的 date_sk，全仓同一把
+  month_start_dt,
+  month_end_dt,
+  year_num,
+  quarter_sk,
+  fiscal_year
+FROM dim_date;
+
+-- 商品维的收缩：一个类目一行
+CREATE TABLE dim_category AS
+SELECT DISTINCT
+  category_sk,
+  category_id,         -- 自然键
+  category_name,
+  parent_category_id
+FROM dim_sku
+WHERE is_current = 1;  -- 当前树给「按当前类目」；当时树见下</code></pre>
+<p>口令：收缩维的键要从明细维里<strong>抽出来</strong>，不要 <code>hash(月份)</code> 再发一套。事实、明细、汇总对月份用同一 <code>month_sk</code>，跨层才拼得上。这就是「一致性」在粗粒上的样子。</p>
+<p><strong>Type2 怎么缩，面试主动说。</strong></p>
+<p>SKU 做 Type2（当时类目），类目树也会改。收缩有两条路，不要焊死：<br>1. <strong>按当时类目预卷</strong>（默认经营口径）：装载时用事实已绑的 <code>sku_sk</code> 上的 <code>category_sk</code>。历史 GMV 跟着下单时类目，类目改名/搬家不改写旧月。<br>2. <strong>按当前类目重述</strong>：用自然键回到当前 <code>dim_sku</code> 再聚合。这是另一张表或一列口径，看板标题写「重述」。</p>
+<p>把 Type2 的 SKU 维 <code>DISTINCT category_id</code> 当收缩维会把同一类目缩出多行（每个历史名一版）。收缩维要声明：当前树一份，或类目自身也 Type2（<code>category_sk</code> 一版一行），事实挂当时 <code>category_sk</code>。禁止明细 Type2、汇总只留当前名，还都叫一致性维。</p>
+<p><strong>查询导航：让优化器/语义层选对粒，而不是让人 JOIN 错。</strong></p>
+<pre><code>要 SKU×日     → fct_order_line + dim_sku + dim_date
+要 类目×月 GMV → fct_gmv_month_cat + dim_category + dim_month
+要 类目×月 UV  → 用表上已算好的 pay_uv，禁止再跨类目 SUM
+要 全站月 UV   → fct_gmv_month（更粗的一张），或回明细</code></pre>
+<p>语义层按「查询里出现的最细维」挑事实：出现 <code>sku_name</code> 就不能扫月表。BI 若把两张事实 UNION ALL 做一张「加速层」，必须带 <code>grain</code> 列，默认过滤到当前提问的粒；禁止无标记叠在一起再 SUM——和 GROUPING SETS 结果再 SUM（#120）同一爆炸。</p>
+<p><strong>和相邻题划界。</strong><br>- <strong>ODS/DWD/DWS (#24)</strong>：DWS 常常就是聚合事实。本题补一句：DWS 不是 DWD 的 SELECT * 加速，是 grain 契约。<br>- <strong>一致性维 / 总线 (#72)</strong>：收缩维必须出现在总线上，是公共维的粗粒形态，不是某个 ADS 私有的 month_id。<br>- <strong>可加性 (#73)</strong>：预卷的许可证。半可加（库存期末）不能把日快照 SUM 成月；不可加每层重算。<br>- <strong>GROUPING SETS (#120)</strong>：一次查询出多粒。本题是<strong>物化</strong>其中几套分组。SETS 认行靠 GROUPING()；物化认行靠「进了哪张表 / grain 列」。<br>- <strong>头行 (#114)</strong>：那是同一事件的头 vs 行。本题是同一过程的细 vs 粗时间/层次。订单数权威仍在头，类目月表的 order_cnt 不能加总对头。<br>- <strong>迷你维 (#107)</strong>：快变档位从主维拆出去，粒还在原来的实体上。收缩是把实体变粗（SKU→类目，日→月）。<br>- <strong>日历脊 (#106)</strong>：月表没有「没销售的类目」行。要全类目覆盖用类目维 LEFT JOIN 事实，别把空当成 0 库存。</p>
+<p>口述案例：类目月看板 GMV 对得上财务，运营在同一张月表筛「看某个爆款 SKU 贡献」，JOIN <code>dim_sku</code> 后爆款所在类目的 GMV 乘上了该类目 SKU 数，爆款显得比类目还大。修法：SKU 问题回日×SKU 事实；月表禁止暴露 sku 切面。另一例：把 12 个月类目 UV 加总当年度 UV，数字比 DAU 还大——跨月、跨类目重复。年度 UV 要 <code>fct_gmv_year</code> 或回放明细。第三例：月份维用 <code>MIN(date_sk)</code>，有的月抽到 2 号（1 号没订单），和日历维 1 号的 <code>month_sk</code> 对不上，同比全空。收缩日期维必须从 <code>dim_date</code> DISTINCT，不从事实 MIN。</p>
+<p>收尾：面试官要听「聚合事实 = 新粒 → 维收缩到同粒、键从一致性维抽出 → 可加才能预卷，UV/率本层重算 → 查询按 grain 导航」。能主动说禁止月表 JOIN SKU、禁止把汇总 UV 再 SUM、month_sk 不要另发一套，这题就过了。</p>
+                </div>
+            </section>
+
+            <section class="section">
+                <h2 class="section-title">
+                    <span class="section-icon">&#x1F50D;</span>
+                    关键词
+                </h2>
+                <div class="keyword-row"><span class="keyword-chip">收缩维</span><span class="keyword-chip">聚合事实表</span><span class="keyword-chip">粒度</span><span class="keyword-chip">一致性维度</span><span class="keyword-chip">可加性</span><span class="keyword-chip">上卷</span></div>
+            </section>
+
+            <section class="section">
+                <h2 class="section-title">
+                    <span class="section-icon">&#x1F4AD;</span>
+                    面试官可能的追问
+                </h2>
+                <div class="followups">
+                    <div class="followup-item">
+            <h4>追问 1：dim_month 的代理键怎么发？能不能用「该月任意一天的 date_sk」？类目树调整后，历史月 GMV 跟当时类目还是跟当前树？</h4>
+            <div class="followup-answer"><p>month_sk 全仓一把，最稳是「该月 1 号的 date_sk」（或独立序列但 dim_date.month_sk 指向它）。禁止从事实表 MIN(date_sk)：没单的 1 号会让不同事实抽出不同键，和日历维对不上。dim_month 从 dim_date DISTINCT 出来，节假日、财年属性跟月走。类目：经营默认按当时 category_sk 预卷，改树不改写旧月；「按当前树看结构」是重述口径，另表或另列，标题写重述。明细 Type2、汇总只留当前名，同比会在改树那天跳，还对不回当时报表。</p></div>
+        </div>
+<div class="followup-item">
+            <h4>追问 2：月×类目表上的 UV、转化率、客单价怎么存？近似结构（HLL）能进仓当主指标吗？订单数跨类目加总会怎样？</h4>
+            <div class="followup-answer"><p>UV 在这一层做 COUNT DISTINCT 存成列，这一层可以直接读；跨类目、跨月要再粗的一张事实或回明细，禁止 SUM(uv)。转化率、客单价存成分子分母两个可加列（支付人数/访问人数，GMV/订单数），展示时相除；不要存一个 rate 再 AVG。HLL/bitmap 可以进加速层做近似 UV，说明书必须写「近似、不可与精确 COUNT DISTINCT 对账」，主指标和财务对账仍走精确或可加列。类目 order_cnt 之和 ≥ 头订单数（跨类目单重复计），只能当「触及该类目的单」，加总对头是错的——要全站订单数用头事实或只按月的聚合。</p></div>
+        </div>
+<div class="followup-item">
+            <h4>追问 3：BI 只连一张「万能汇总」怎么导航？聚合表和明细表同时在，调度、回刷、迟到事实怎么保持可加对账？</h4>
+            <div class="followup-answer"><p>语义层按查询维的最细粒选表：出现日或 SKU 就禁止扫月×类目表，应下推到明细或日×类目这种中间粒。不要 UNION 明细+汇总当一张物理表。中间粒（日×类目、月×SKU）按查询频率建，不是建得越全越好——每多一张就多一个 grain 契约。迟到行、退款回冲：先按分区重刷明细（幂等覆盖或按单号 MERGE），再按同样的 month_sk×category_sk 重跑聚合；对账门禁是「可加度量：粗 = 细之 SUM」，不可加列只做非空/非负。不要只补汇总不回明细，也不要明细回刷了汇总还留着旧月。调度上聚合必须等明细门禁过，和 DAG 那题同一纪律。</p></div>
+        </div>
+                </div>
+            </section>
+
+            <section class="section pitfalls-section">
+                <h2 class="section-title">
+                    <span class="section-icon">&#x26A0;&#xFE0F;</span>
+                    常见踩坑
+                </h2>
+                <div class="pitfalls">
+                    <ul class="pitfall-list"><li>把 DWS/月汇总当成明细的缓存，查询时再 JOIN 明细商品维，GMV 按 SKU 数放大</li><li>聚合事实仍保留 sku_sk、date_sk，grain 名存实亡</li><li>月份、类目另发一套 month_id / cat_id，和一致性维对不上</li><li>从事实 MIN(date_sk) 当 month_sk，缺日导致键漂</li><li>把各品类 UV、转化率、客单价再 SUM/AVG 当全站数</li><li>类目订单数加总去对头表订单数，跨类目单被重复计</li><li>明细 Type2、汇总只留当前类目名，改树那天历史跳变还不声明重述</li><li>明细+汇总无 grain 标记 UNION 后再 SUM，叠两层金额</li></ul>
+                </div>
+            </section>
+
+            <section class="section anchor-section">
+                <h2 class="section-title">
+                    <span class="section-icon">&#x1F9E0;</span>
+                    记忆锚点
+                </h2>
+                <blockquote class="anchor-quote">汇总表是更粗的粒度不是明细的缓存：只能挂同粒或更粗的收缩维，键从一致性维抽出；可加度量才能预卷，UV 和率必须按新粒重算。</blockquote>
+            </section>
+        </article>
+    </main>
+
+    <footer class="site-footer">
+        <div class="container">
+            <p>每日面试问答 &mdash; 用结构化口述，把「知道名词」练成「答得出深度」</p>
+            <p class="footer-meta">基于 <a href="https://github.com/czh55/daily_meet_question">daily_meet_question</a> · Cursor Automations 自动生成</p>
+        </div>
+    </footer>
+</body>
+</html>

@@ -718,5 +718,11 @@
     "slug": "sql-grouping-sets-rollup-cube",
     "title": "渠道×城市 GMV 既要交叉明细又要小计总计，三次 GROUP BY UNION ALL 会扫三遍。ROLLUP 和 CUBE 差在哪？为什么不能用 NULL 认汇总行？",
     "category": "SQL"
+  },
+  {
+    "date": "2027-01-02",
+    "slug": "dw-shrunken-dimension-aggregate-fact",
+    "title": "明细事实按天×SKU，汇总表按月×类目。汇总事实还能挂明细商品维吗？什么是收缩维？",
+    "category": "数仓建模"
   }
 ]
